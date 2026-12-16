@@ -1,5 +1,7 @@
-import heroPatrol3d from '../assets/hero-patrol-3d.png';
-import type { ConditionSummaryData } from '../types/patrol';
+import heroPatrolAman3d from '../assets/hero-patrol-3d.png';
+import heroPatrolInsiden3d from '../assets/hero-patrol-insiden-3d.png';
+import heroPatrolPantauan3d from '../assets/hero-patrol-pantauan-3d.png';
+import type { ConditionSummaryData, PatrolStatus } from '../types/patrol';
 import { formatPatrolDateTime, STATUS_MAP } from '../utils/patrol';
 
 interface HeroSectionProps {
@@ -7,6 +9,51 @@ interface HeroSectionProps {
   isLoading: boolean;
   onQuickCreatePatrol: () => void;
   onQuickViewJournal: () => void;
+}
+
+export interface HeroVisualConfig {
+  src: string;
+  alt: string;
+  toneClass: 'safe' | 'warning' | 'danger' | 'neutral';
+}
+
+export const HERO_DEFAULT_VISUAL: HeroVisualConfig = {
+  src: heroPatrolAman3d,
+  alt: 'Ilustrasi 3D pos ronda dan patroli keamanan lingkungan siskamling pada malam hari',
+  toneClass: 'neutral'
+};
+
+export const HERO_VISUAL_MAP: Record<PatrolStatus, HeroVisualConfig> = {
+  aman: {
+    src: heroPatrolAman3d,
+    alt: 'Ilustrasi 3D pos ronda dan patroli keamanan lingkungan siskamling dalam kondisi aman pada malam hari',
+    toneClass: 'safe'
+  },
+  perlu_perhatian: {
+    src: heroPatrolPantauan3d,
+    alt: 'Ilustrasi 3D patroli lingkungan siskamling dalam status pantauan atau perlu perhatian pada malam hari',
+    toneClass: 'warning'
+  },
+  insiden: {
+    src: heroPatrolInsiden3d,
+    alt: 'Ilustrasi 3D respons cepat patroli lingkungan siskamling pada kondisi insiden prioritas tinggi di malam hari',
+    toneClass: 'danger'
+  }
+};
+
+/** Resolves hero 3D visual & frame tone from latest patrol status with a safe default fallback. */
+export function resolveHeroVisual(
+  status: PatrolStatus | string | null | undefined,
+  isLoading: boolean
+): HeroVisualConfig {
+  if (
+    isLoading ||
+    !status ||
+    !Object.prototype.hasOwnProperty.call(HERO_VISUAL_MAP, status)
+  ) {
+    return HERO_DEFAULT_VISUAL;
+  }
+  return HERO_VISUAL_MAP[status as PatrolStatus];
 }
 
 export function HeroSection({
@@ -17,6 +64,7 @@ export function HeroSection({
 }: HeroSectionProps) {
   const latest = summary.latestEntry;
   const latestMeta = latest ? STATUS_MAP[latest.status] : null;
+  const visual = resolveHeroVisual(latest?.status, isLoading);
 
   return (
     <header className="hero-section" data-testid="hero-section">
@@ -67,15 +115,20 @@ export function HeroSection({
         </div>
 
         <div className="hero-visual-stage">
-          <div className="hero-3d-frame">
+          <div
+            className={`hero-3d-frame hero-3d-frame--${visual.toneClass}`}
+            data-testid="hero-3d-frame"
+            data-visual-tone={visual.toneClass}
+          >
             <img
-              src={heroPatrol3d}
-              alt="Ilustrasi 3D pos ronda dan patroli keamanan lingkungan siskamling pada malam hari"
+              src={visual.src}
+              alt={visual.alt}
               width={720}
               height={540}
               loading="eager"
               decoding="async"
               className="hero-3d-image"
+              data-testid="hero-3d-image"
             />
 
             <div

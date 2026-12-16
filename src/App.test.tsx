@@ -2,7 +2,13 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
+import {
+  HERO_DEFAULT_VISUAL,
+  HERO_VISUAL_MAP,
+  resolveHeroVisual
+} from './components/HeroSection';
 import { PatrolStorageError, STORAGE_KEY } from './services/patrolStorage';
+import type { PatrolEntry } from './types/patrol';
 
 describe('App — Skenario Utama MVP Patroli Siskamling', () => {
   beforeEach(() => {
@@ -206,11 +212,17 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
     });
 
     expect(screen.getByTestId('hero-section')).toBeInTheDocument();
-    const heroImage = screen.getByRole('img', {
-      name: /Ilustrasi 3D pos ronda dan patroli keamanan lingkungan/i
-    });
+    const heroImage = screen.getByTestId('hero-3d-image');
     expect(heroImage).toBeInTheDocument();
-    expect(heroImage).toHaveAttribute('src');
+    expect(heroImage).toHaveAttribute('src', HERO_VISUAL_MAP.aman.src);
+    expect(heroImage).toHaveAttribute('width', '720');
+    expect(heroImage).toHaveAttribute('height', '540');
+    expect(heroImage).toHaveAttribute('loading', 'eager');
+    expect(heroImage).toHaveAttribute('decoding', 'async');
+    expect(screen.getByTestId('hero-3d-frame')).toHaveAttribute(
+      'data-visual-tone',
+      'safe'
+    );
 
     const heroBadge = screen.getByTestId('hero-latest-status');
     expect(heroBadge).toHaveTextContent('Kondisi Terkini');
@@ -222,5 +234,82 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
 
     fireEvent.click(screen.getByTestId('hero-cta-journal'));
     expect(scrollIntoViewMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('mengganti visual 3D HeroSection untuk kondisi pantauan dan insiden serta memakai fallback aman', async () => {
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const monitoringEntries: PatrolEntry[] = [
+      {
+        id: 'm-1',
+        patrolAt: oneHourAgo,
+        officerName: 'Pak Hendra',
+        area: 'Gang Kenanga',
+        status: 'perlu_perhatian',
+        notes: 'Lampu PJU di pertigaan Gang Kenanga berkedip.',
+        createdAt: oneHourAgo
+      }
+    ];
+
+    const { unmount } = render(
+      <App loadEntries={() => Promise.resolve(monitoringEntries)} />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('hero-3d-frame')).toHaveAttribute(
+        'data-visual-tone',
+        'warning'
+      );
+    });
+
+    expect(screen.getByTestId('hero-3d-image')).toHaveAttribute(
+      'src',
+      HERO_VISUAL_MAP.perlu_perhatian.src
+    );
+
+    // Tambah laporan Insiden baru -> visual hero langsung berubah ke aset Insiden
+    fireEvent.change(screen.getByLabelText(/Nama Petugas/i), {
+      target: { value: 'Regu Siaga' }
+    });
+    fireEvent.change(screen.getByLabelText(/Area \/ Pos/i), {
+      target: { value: 'Gerbang Selatan' }
+    });
+    fireEvent.click(screen.getByRole('radio', { name: /Insiden/i }));
+    fireEvent.change(screen.getByLabelText(/Catatan/i), {
+      target: { value: 'Gerbang selatan didapati terbuka dan ada orang mencurigakan.' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Simpan Jurnal Patroli/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('hero-3d-frame')).toHaveAttribute(
+        'data-visual-tone',
+        'danger'
+      );
+    });
+    expect(screen.getByTestId('hero-3d-image')).toHaveAttribute(
+      'src',
+      HERO_VISUAL_MAP.insiden.src
+    );
+
+    unmount();
+
+    // Saat belum ada data -> fallback aman ke gambar default
+    render(<App loadEntries={() => Promise.resolve([])} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('empty-state-all')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('hero-3d-frame')).toHaveAttribute(
+      'data-visual-tone',
+      'neutral'
+    );
+    expect(screen.getByTestId('hero-3d-image')).toHaveAttribute(
+      'src',
+      HERO_DEFAULT_VISUAL.src
+    );
+
+    // Status tidak dikenali atau sedang loading -> fallback aman ke gambar default
+    expect(resolveHeroVisual('status_tidak_dikenali', false)).toEqual(
+      HERO_DEFAULT_VISUAL
+    );
+    expect(resolveHeroVisual('insiden', true)).toEqual(HERO_DEFAULT_VISUAL);
   });
 });
