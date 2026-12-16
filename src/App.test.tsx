@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import {
+  computePointerEffects,
   HERO_DEFAULT_VISUAL,
   HERO_VISUAL_MAP,
   resolveHeroVisual
@@ -311,5 +312,99 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
       HERO_DEFAULT_VISUAL
     );
     expect(resolveHeroVisual('insiden', true)).toEqual(HERO_DEFAULT_VISUAL);
+  });
+
+  it('menggerakkan sorot cahaya senter dan kepala petugas secara terukur di dalam bingkai HeroSection', async () => {
+    const incidentEntries: PatrolEntry[] = [
+      {
+        id: 'inc-1',
+        patrolAt: new Date().toISOString(),
+        officerName: 'Regu Garuda',
+        area: 'Pos Utama',
+        status: 'insiden',
+        notes: 'Pintu gerbang rusak dan butuh koordinasi segera.',
+        createdAt: new Date().toISOString()
+      }
+    ];
+
+    render(<App loadEntries={() => Promise.resolve(incidentEntries)} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('hero-3d-frame')).toHaveAttribute(
+        'data-visual-tone',
+        'danger'
+      );
+    });
+
+    const canvas = screen.getByTestId('hero-3d-canvas');
+    expect(screen.getByTestId('hero-officer-head')).toHaveAttribute(
+      'src',
+      HERO_VISUAL_MAP.insiden.src
+    );
+    expect(screen.getByTestId('hero-flashlight-beam')).toBeInTheDocument();
+    expect(screen.getByTestId('hero-flashlight-glow')).toBeInTheDocument();
+
+    vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      top: 0,
+      width: 400,
+      height: 300,
+      right: 400,
+      bottom: 300,
+      x: 0,
+      y: 0,
+      toJSON: () => ({})
+    });
+
+    // Gerakan pointer touch tidak mengaktifkan sorot senter desktop
+    const touchMove = new MouseEvent('pointermove', {
+      bubbles: true,
+      clientX: 320,
+      clientY: 150
+    });
+    Object.assign(touchMove, { pointerType: 'touch' });
+    fireEvent(canvas, touchMove);
+    expect(canvas.style.getPropertyValue('--beam-opacity')).toBe('0');
+
+    // Gerakan mouse di dalam bingkai mengaktifkan sorot dan menggeser kepala
+    const mouseMove = new MouseEvent('pointermove', {
+      bubbles: true,
+      clientX: 340,
+      clientY: 120
+    });
+    Object.assign(mouseMove, { pointerType: 'mouse' });
+    fireEvent(canvas, mouseMove);
+    expect(canvas.style.getPropertyValue('--beam-opacity')).toBe('1');
+    expect(canvas.style.getPropertyValue('--pointer-x')).toBe('85.00%');
+    expect(canvas.style.getPropertyValue('--pointer-y')).toBe('40.00%');
+    expect(canvas.style.getPropertyValue('--head-rotate')).not.toBe('0deg');
+
+    // Keluar dari bingkai mereset sorot dan posisi kepala ke normal
+    fireEvent.pointerLeave(canvas);
+    expect(canvas.style.getPropertyValue('--beam-opacity')).toBe('0');
+    expect(canvas.style.getPropertyValue('--head-rotate')).toBe('0deg');
+    expect(canvas.style.getPropertyValue('--head-shift-x')).toBe('0px');
+    expect(canvas.style.getPropertyValue('--head-shift-y')).toBe('0px');
+
+    // Pastikan nilai efek pointer ter-clamp aman di batas bingkai & sudut maksimal ±5deg
+    const clampedHigh = computePointerEffects(
+      1.8,
+      1.5,
+      HERO_VISUAL_MAP.insiden.anchor
+    );
+    expect(clampedHigh.pointerX).toBe('100.00%');
+    expect(clampedHigh.pointerY).toBe('100.00%');
+    expect(clampedHigh.headRotate).toBe('5.00deg');
+    expect(clampedHigh.headShiftX).toBe('2.22px');
+    expect(clampedHigh.headShiftY).toBe('1.09px');
+
+    const clampedLow = computePointerEffects(
+      -0.5,
+      -0.5,
+      HERO_VISUAL_MAP.insiden.anchor
+    );
+    expect(clampedLow.pointerX).toBe('0.00%');
+    expect(clampedLow.pointerY).toBe('0.00%');
+    expect(clampedLow.headRotate).toBe('-4.69deg');
   });
 });

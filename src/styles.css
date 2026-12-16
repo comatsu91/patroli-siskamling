@@ -233,6 +233,13 @@ body {
     0 0 28px rgba(239, 68, 68, 0.24);
 }
 
+.hero-3d-canvas {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background-color: #0f172a;
+}
+
 .hero-3d-image {
   display: block;
   width: 100%;
@@ -241,6 +248,74 @@ body {
   object-fit: cover;
   border-radius: 12px;
   background-color: #0f172a;
+}
+
+.hero-officer-head {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  z-index: 1;
+  clip-path: ellipse(
+    var(--head-rx, 3.2%) var(--head-ry, 4.6%) at var(--head-cx, 44.5%)
+      var(--head-cy, 56.5%)
+  );
+  transform-origin: var(--neck-ox, 44.5%) var(--neck-oy, 59.5%);
+  transform: translate3d(
+      var(--head-shift-x, 0px),
+      var(--head-shift-y, 0px),
+      0
+    )
+    rotate(var(--head-rotate, 0deg));
+  transition: transform 0.14s ease-out;
+  will-change: transform;
+}
+
+.hero-flashlight-beam {
+  position: absolute;
+  left: var(--beam-origin-x, 46.5%);
+  top: var(--beam-origin-y, 63.5%);
+  width: 125%;
+  height: 220px;
+  pointer-events: none;
+  z-index: 2;
+  transform-origin: 0% 50%;
+  transform: translateY(-50%) rotate(var(--beam-angle, 0deg));
+  background: linear-gradient(
+    90deg,
+    rgba(254, 249, 195, 0.34) 0%,
+    rgba(253, 224, 71, 0.14) 36%,
+    transparent 78%
+  );
+  clip-path: polygon(0% 47%, 100% 10%, 100% 90%, 0% 53%);
+  mix-blend-mode: screen;
+  opacity: var(--beam-opacity, 0);
+  transition: opacity 0.22s ease;
+}
+
+.hero-flashlight-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(
+    circle 165px at var(--pointer-x, 50%) var(--pointer-y, 50%),
+    rgba(254, 240, 138, 0.26) 0%,
+    rgba(253, 224, 71, 0.1) 42%,
+    transparent 74%
+  );
+  mix-blend-mode: screen;
+  opacity: var(--beam-opacity, 0);
+  transition: opacity 0.22s ease;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .hero-flashlight-beam,
+  .hero-flashlight-glow {
+    opacity: 0;
+  }
 }
 
 .hero-status-chip {
@@ -993,6 +1068,9 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .hero-3d-frame,
+  .hero-officer-head,
+  .hero-flashlight-beam,
+  .hero-flashlight-glow,
   .btn-hero-primary,
   .btn-hero-secondary {
     transition: none;
@@ -1002,5 +1080,14 @@ body {
   .hero-3d-frame:hover,
   .btn-hero-primary:hover {
     transform: none;
+  }
+
+  .hero-officer-head {
+    transform: none !important;
+  }
+
+  .hero-flashlight-beam,
+  .hero-flashlight-glow {
+    display: none;
   }
 }
