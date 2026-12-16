@@ -224,6 +224,10 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
       'data-visual-tone',
       'safe'
     );
+    expect(screen.getByTestId('hero-3d-scene')).toHaveClass(
+      'hero-3d-scene--safe'
+    );
+    expect(screen.getByTestId('hero-safe-ambient')).toBeInTheDocument();
 
     const heroBadge = screen.getByTestId('hero-latest-status');
     expect(heroBadge).toHaveTextContent('Kondisi Terkini');
@@ -337,6 +341,7 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
     });
 
     const canvas = screen.getByTestId('hero-3d-canvas');
+    expect(screen.queryByTestId('hero-safe-ambient')).not.toBeInTheDocument();
     expect(screen.getByTestId('hero-officer-head')).toHaveAttribute(
       'src',
       HERO_VISUAL_MAP.insiden.src

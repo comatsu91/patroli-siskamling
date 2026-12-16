@@ -278,27 +278,40 @@ export function HeroSection({
               onPointerMove={handlePointerMove}
               onPointerLeave={handlePointerLeave}
             >
-              <img
-                src={visual.src}
-                alt={visual.alt}
-                width={720}
-                height={540}
-                loading="eager"
-                decoding="async"
-                className="hero-3d-image"
-                data-testid="hero-3d-image"
-              />
+              <div
+                className={`hero-3d-scene hero-3d-scene--${visual.toneClass}`}
+                data-testid="hero-3d-scene"
+              >
+                <img
+                  src={visual.src}
+                  alt={visual.alt}
+                  width={720}
+                  height={540}
+                  loading="eager"
+                  decoding="async"
+                  className="hero-3d-image"
+                  data-testid="hero-3d-image"
+                />
 
-              <img
-                src={visual.src}
-                alt=""
-                aria-hidden="true"
-                width={720}
-                height={540}
-                decoding="async"
-                className="hero-officer-head"
-                data-testid="hero-officer-head"
-              />
+                <img
+                  src={visual.src}
+                  alt=""
+                  aria-hidden="true"
+                  width={720}
+                  height={540}
+                  decoding="async"
+                  className="hero-officer-head"
+                  data-testid="hero-officer-head"
+                />
+              </div>
+
+              {visual.toneClass === 'safe' && (
+                <div
+                  className="hero-safe-ambient"
+                  aria-hidden="true"
+                  data-testid="hero-safe-ambient"
+                />
+              )}
 
               <div
                 className="hero-flashlight-beam"
