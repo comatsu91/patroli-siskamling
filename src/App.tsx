@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConditionSummary } from './components/ConditionSummary';
+import { HeroSection } from './components/HeroSection';
 import { PatrolAssistant } from './components/PatrolAssistant';
 import { PatrolForm } from './components/PatrolForm';
 import { PatrolList } from './components/PatrolList';
@@ -27,6 +28,10 @@ export function App({ loadEntries = loadPatrolsAsync }: AppProps) {
   const [actionError, setActionError] = useState<string>('');
   const [activeFilter, setActiveFilter] = useState<StatusFilterValue>('semua');
   const [confirmingClear, setConfirmingClear] = useState<boolean>(false);
+
+  const formSectionRef = useRef<HTMLDivElement>(null);
+  const journalSectionRef = useRef<HTMLElement>(null);
+  const firstInputRef = useRef<HTMLInputElement>(null);
 
   const fetchEntries = useCallback(async () => {
     setIsLoading(true);
@@ -94,37 +99,64 @@ export function App({ loadEntries = loadPatrolsAsync }: AppProps) {
     }
   };
 
+  const handleQuickCreatePatrol = () => {
+    if (typeof formSectionRef.current?.scrollIntoView === 'function') {
+      formSectionRef.current.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }
+    firstInputRef.current?.focus({ preventScroll: true });
+  };
+
+  const handleQuickViewJournal = () => {
+    if (typeof journalSectionRef.current?.scrollIntoView === 'function') {
+      journalSectionRef.current.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      });
+    }
+  };
+
   return (
     <div className="app-shell">
-      <header className="app-header">
-        <div className="container header-inner">
-          <div>
-            <span className="header-eyebrow">Sistem Keamanan Lingkungan RT/RW</span>
-            <h1 className="header-title">Patroli Siskamling</h1>
-            <p className="header-subtitle">
-              Pencatatan jurnal ronda terpusat untuk warga, koordinator ronda, dan pengurus RT/RW.
-            </p>
-          </div>
-        </div>
-      </header>
+      <HeroSection
+        summary={summary}
+        isLoading={isLoading}
+        onQuickCreatePatrol={handleQuickCreatePatrol}
+        onQuickViewJournal={handleQuickViewJournal}
+      />
 
       <main className="container main-content">
         <ConditionSummary summary={summary} />
 
         <div className="workspace-grid">
-          <div className="workspace-form">
-            <PatrolForm onAddPatrol={handleAddPatrol} />
+          <div
+            ref={formSectionRef}
+            id="patrol-form-section"
+            className="workspace-form"
+          >
+            <PatrolForm
+              onAddPatrol={handleAddPatrol}
+              firstInputRef={firstInputRef}
+            />
           </div>
 
           <div className="workspace-right">
             <PatrolAssistant entries={entries} isLoading={isLoading} />
 
-            <section className="card journal-card" aria-labelledby="journal-heading">
+            <section
+              ref={journalSectionRef}
+              id="journal-list-section"
+              className="card journal-card"
+              aria-labelledby="journal-heading"
+            >
               <div className="journal-card__header">
                 <div>
                   <h2 id="journal-heading">Daftar Jurnal Patroli</h2>
                   <p className="card-subtitle">
-                    Menampilkan {visibleEntries.length} dari {entries.length} catatan (terbaru di atas).
+                    Menampilkan {visibleEntries.length} dari {entries.length}{' '}
+                    catatan (terbaru di atas).
                   </p>
                 </div>
 
@@ -148,7 +180,8 @@ export function App({ loadEntries = loadPatrolsAsync }: AppProps) {
                   data-testid="confirm-clear-dialog"
                 >
                   <span>
-                    Tindakan ini akan menghapus seluruh jurnal tersimpan di browser. Lanjutkan?
+                    Tindakan ini akan menghapus seluruh jurnal tersimpan di
+                    browser. Lanjutkan?
                   </span>
                   <div className="confirm-bar__actions">
                     <button
@@ -172,7 +205,11 @@ export function App({ loadEntries = loadPatrolsAsync }: AppProps) {
               )}
 
               {actionError && (
-                <div className="alert alert--error" role="alert" data-testid="action-error">
+                <div
+                  className="alert alert--error"
+                  role="alert"
+                  data-testid="action-error"
+                >
                   {actionError}
                 </div>
               )}

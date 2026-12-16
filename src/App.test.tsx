@@ -194,4 +194,33 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
       expect(screen.queryByTestId('assistant-briefing')).not.toBeInTheDocument();
     });
   });
+
+  it('menampilkan hero section 3D, badge kondisi terkini, dan aksi cepat ke form serta jurnal', async () => {
+    const scrollIntoViewMock = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('patrol-list')).toBeInTheDocument();
+    });
+
+    expect(screen.getByTestId('hero-section')).toBeInTheDocument();
+    const heroImage = screen.getByRole('img', {
+      name: /Ilustrasi 3D pos ronda dan patroli keamanan lingkungan/i
+    });
+    expect(heroImage).toBeInTheDocument();
+    expect(heroImage).toHaveAttribute('src');
+
+    const heroBadge = screen.getByTestId('hero-latest-status');
+    expect(heroBadge).toHaveTextContent('Kondisi Terkini');
+    expect(heroBadge).toHaveTextContent('Aman');
+
+    fireEvent.click(screen.getByTestId('hero-cta-form'));
+    expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText(/Waktu Patroli/i)).toHaveFocus();
+
+    fireEvent.click(screen.getByTestId('hero-cta-journal'));
+    expect(scrollIntoViewMock).toHaveBeenCalledTimes(2);
+  });
 });

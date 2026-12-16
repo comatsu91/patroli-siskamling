@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type RefObject } from 'react';
 import type {
   PatrolEntry,
   PatrolFormInput,
@@ -14,6 +14,7 @@ import {
 
 interface PatrolFormProps {
   onAddPatrol: (entry: PatrolEntry) => Promise<void> | void;
+  firstInputRef?: RefObject<HTMLInputElement>;
 }
 
 function createInitialFormState(): PatrolFormInput {
@@ -26,7 +27,7 @@ function createInitialFormState(): PatrolFormInput {
   };
 }
 
-export function PatrolForm({ onAddPatrol }: PatrolFormProps) {
+export function PatrolForm({ onAddPatrol, firstInputRef }: PatrolFormProps) {
   const [form, setForm] = useState<PatrolFormInput>(createInitialFormState);
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [submitError, setSubmitError] = useState<string>('');
@@ -135,6 +136,7 @@ export function PatrolForm({ onAddPatrol }: PatrolFormProps) {
             Waktu Patroli <span className="required-mark">*</span>
           </label>
           <input
+            ref={firstInputRef}
             id="patrolAt"
             name="patrolAt"
             type="datetime-local"
