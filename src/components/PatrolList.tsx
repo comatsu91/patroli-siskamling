@@ -122,14 +122,21 @@ export function PatrolList({
   }
 
   const handleOpenVerify = (entry: PatrolEntry) => {
+    if (!canVerifyPatrol(currentUser, entry)) {
+      return;
+    }
     setVerifyingId(entry.id);
     setVerifyStatus(entry.status);
     setFollowUpNote(entry.followUpNote ?? '');
     setConfirmDeleteId(null);
   };
 
-  const handleSaveVerify = (entryId: string) => {
-    onVerifyEntry(entryId, verifyStatus, sanitizePlainText(followUpNote));
+  const handleSaveVerify = (entry: PatrolEntry) => {
+    if (!canVerifyPatrol(currentUser, entry)) {
+      setVerifyingId(null);
+      return;
+    }
+    onVerifyEntry(entry.id, verifyStatus, sanitizePlainText(followUpNote));
     setVerifyingId(null);
     setFollowUpNote('');
   };
@@ -254,7 +261,7 @@ export function PatrolList({
               </div>
             )}
 
-            {verifyingId === entry.id && (
+            {verifyingId === entry.id && allowVerify && (
               <div
                 className="verify-panel"
                 data-testid={`verify-panel-${entry.id}`}
@@ -295,7 +302,7 @@ export function PatrolList({
                   <button
                     type="button"
                     className="btn-primary btn-xs"
-                    onClick={() => handleSaveVerify(entry.id)}
+                    onClick={() => handleSaveVerify(entry)}
                     data-testid={`save-verify-${entry.id}`}
                   >
                     Simpan Verifikasi

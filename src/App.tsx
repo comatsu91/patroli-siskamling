@@ -30,7 +30,10 @@ import {
 } from './utils/patrol';
 import {
   canClearAllPatrols,
+  canDeletePatrol,
+  canEditPatrol,
   canManageAccounts,
+  canVerifyPatrol,
   canViewAssistant,
   filterPatrolsByRole
 } from './utils/rbac';
@@ -139,12 +142,22 @@ export function App({
     entryId: string,
     patch: Partial<PatrolEntry>
   ) => {
+    const target = entries.find((item) => item.id === entryId);
+    if (!target || !canEditPatrol(currentUser, target)) {
+      setActionError('Anda tidak memiliki izin untuk mengedit laporan ini.');
+      return;
+    }
     setActionError('');
     const updated = updatePatrol(entries, entryId, patch);
     setEntries(updated);
   };
 
   const handleDeletePatrol = (entryId: string) => {
+    const target = entries.find((item) => item.id === entryId);
+    if (!target || !canDeletePatrol(currentUser, target)) {
+      setActionError('Anda tidak memiliki izin untuk menghapus laporan ini.');
+      return;
+    }
     try {
       setActionError('');
       setEntries(deletePatrol(entries, entryId));
@@ -164,6 +177,13 @@ export function App({
     followUpNote: string
   ) => {
     if (!currentUser) return;
+    const target = entries.find((item) => item.id === entryId);
+    if (!target || !canVerifyPatrol(currentUser, target)) {
+      setActionError(
+        'Hanya Admin atau Ketua RT / Pengurus yang dapat memverifikasi laporan ini.'
+      );
+      return;
+    }
     try {
       setActionError('');
       const updated = updatePatrol(entries, entryId, {
@@ -249,6 +269,10 @@ export function App({
   };
 
   const handleEditEntry = (entry: PatrolEntry) => {
+    if (!canEditPatrol(currentUser, entry)) {
+      setActionError('Anda tidak memiliki izin untuk mengedit laporan ini.');
+      return;
+    }
     setEditingEntry(entry);
     if (typeof formSectionRef.current?.scrollIntoView === 'function') {
       formSectionRef.current.scrollIntoView({

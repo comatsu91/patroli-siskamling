@@ -295,32 +295,111 @@ describe('App — Registrasi/Login Nama + No HP Tanpa OTP & RBAC', () => {
     expect(areaInput).toHaveValue('Gerbang Barat');
   });
 
-  it('membatasi hak akses role Anggota dan Ketua serta menampilkan panel Import Excel di Admin', async () => {
-    const { unmount } = render(<App initialUser={ANGGOTA_USER} />);
+  it('membatasi hak akses role Anggota (tanpa tombol Verifikasi, Edit/Hapus hanya saat belum diverifikasi), Ketua, dan Admin', async () => {
+    const nowIso = new Date().toISOString();
+    const mixedEntries: PatrolEntry[] = [
+      {
+        id: 'ang-unverified',
+        patrolAt: nowIso,
+        officerName: ANGGOTA_USER.nama_lengkap,
+        area: 'Pos Blok A',
+        status: 'perlu_perhatian',
+        notes: 'Lampu depan Pos Blok A mulai redup dan perlu dicek.',
+        createdAt: nowIso,
+        authorId: ANGGOTA_USER.id,
+        authorRegu: ANGGOTA_USER.regu,
+        verified: false
+      },
+      {
+        id: 'ang-verified',
+        patrolAt: new Date(Date.now() - 3600 * 1000).toISOString(),
+        officerName: ANGGOTA_USER.nama_lengkap,
+        area: 'Pos Blok B',
+        status: 'insiden',
+        notes: 'Pagar samping sempat terbuka namun sudah diamankan.',
+        createdAt: new Date(Date.now() - 3600 * 1000).toISOString(),
+        authorId: ANGGOTA_USER.id,
+        authorRegu: ANGGOTA_USER.regu,
+        verified: true,
+        verifiedBy: 'AIRLANGGA',
+        verifiedAt: nowIso,
+        followUpNote: 'Sudah dicek Ketua RT.'
+      },
+      {
+        id: 'other-user',
+        patrolAt: new Date(Date.now() - 7200 * 1000).toISOString(),
+        officerName: 'WARGA LAIN',
+        area: 'Pos Blok C',
+        status: 'aman',
+        notes: 'Aman terkendali.',
+        createdAt: new Date(Date.now() - 7200 * 1000).toISOString(),
+        authorId: 'other-id',
+        authorRegu: 'Regu Lain',
+        verified: false
+      }
+    ];
+
+    const { unmount } = render(
+      <App
+        initialUser={ANGGOTA_USER}
+        loadEntries={() => Promise.resolve(mixedEntries)}
+      />
+    );
 
     await waitFor(() => {
-      expect(screen.getByTestId('empty-state-all')).toBeInTheDocument();
+      expect(screen.getByTestId('patrol-list')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('tab-accounts')).not.toBeInTheDocument();
     expect(screen.queryByTestId('patrol-assistant')).not.toBeInTheDocument();
     expect(screen.queryByTestId('request-clear-btn')).not.toBeInTheDocument();
 
+    // Hanya melihat 2 laporan miliknya sendiri
+    expect(screen.getByTestId('patrol-list').children).toHaveLength(2);
+
+    // Laporan belum diverifikasi: Edit & Hapus tampil, Verifikasi disembunyikan
+    expect(screen.getByTestId('edit-btn-ang-unverified')).toBeInTheDocument();
+    expect(screen.getByTestId('delete-btn-ang-unverified')).toBeInTheDocument();
+    expect(screen.queryByTestId('verify-btn-ang-unverified')).not.toBeInTheDocument();
+
+    // Laporan sudah diverifikasi: tampil badge Terverifikasi & info verifikator, semua tombol disembunyikan
+    expect(screen.getByTestId('verified-badge-ang-verified')).toBeInTheDocument();
+    expect(screen.getByText(/Diverifikasi oleh/i)).toHaveTextContent('AIRLANGGA');
+    expect(screen.queryByTestId('edit-btn-ang-verified')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('delete-btn-ang-verified')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('verify-btn-ang-verified')).not.toBeInTheDocument();
+
     unmount();
 
-    const { unmount: unmountKetua } = render(<App initialUser={KETUA_USER} />);
+    const { unmount: unmountKetua } = render(
+      <App
+        initialUser={KETUA_USER}
+        loadEntries={() => Promise.resolve(mixedEntries)}
+      />
+    );
     await waitFor(() => {
       expect(screen.getByTestId('patrol-list')).toBeInTheDocument();
     });
     expect(screen.queryByTestId('tab-accounts')).not.toBeInTheDocument();
     expect(screen.getByTestId('patrol-assistant')).toBeInTheDocument();
-    expect(screen.getByTestId('verify-btn-seed-2')).toBeInTheDocument();
-    expect(screen.queryByTestId('verify-btn-seed-1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('verify-btn-ang-unverified')).toBeInTheDocument();
+    expect(screen.getByTestId('verify-btn-ang-verified')).toBeInTheDocument();
+    expect(screen.queryByTestId('verify-btn-other-user')).not.toBeInTheDocument();
     unmountKetua();
 
-    render(<App initialUser={ADMIN_USER} />);
+    render(
+      <App
+        initialUser={ADMIN_USER}
+        loadEntries={() => Promise.resolve(mixedEntries)}
+      />
+    );
     await waitFor(() => {
       expect(screen.getByTestId('patrol-list')).toBeInTheDocument();
     });
+    expect(screen.getByTestId('verify-btn-ang-unverified')).toBeInTheDocument();
+    expect(screen.getByTestId('verify-btn-other-user')).toBeInTheDocument();
+    expect(screen.getByTestId('edit-btn-ang-verified')).toBeInTheDocument();
+    expect(screen.getByTestId('delete-btn-ang-verified')).toBeInTheDocument();
+
     fireEvent.click(screen.getByTestId('tab-accounts'));
     expect(screen.getByTestId('account-manager')).toBeInTheDocument();
     expect(screen.getByTestId('excel-upload-input')).toBeInTheDocument();
