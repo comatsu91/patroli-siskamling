@@ -24,27 +24,6 @@ export class AuthStorageError extends Error {
   }
 }
 
-export const DEMO_RESIDENT_SAMPLES = [
-  {
-    nama: 'BASTIAN',
-    no_hp: '08816808152',
-    label: 'Admin',
-    tone: 'admin' as const
-  },
-  {
-    nama: 'AIRLANGGA',
-    no_hp: '088232955982',
-    label: 'Ketua',
-    tone: 'rt' as const
-  },
-  {
-    nama: 'AGRESE',
-    no_hp: '0882003076757',
-    label: 'Anggota',
-    tone: 'anggota' as const
-  }
-] as const;
-
 export function isValidResidentRecord(value: unknown): value is ResidentRecord {
   if (!value || typeof value !== 'object') return false;
   const c = value as Record<string, unknown>;

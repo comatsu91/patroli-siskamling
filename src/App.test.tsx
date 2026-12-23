@@ -150,8 +150,14 @@ describe('App — Registrasi/Login Nama + No HP Tanpa OTP & RBAC', () => {
     // 4. Logout lalu coba daftar ulang -> ditolak karena sudah terdaftar
     fireEvent.click(screen.getByTestId('navbar-logout-btn'));
     fireEvent.click(screen.getByTestId('navbar-login-btn'));
+    expect(screen.queryByTestId('demo-accounts-box')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('auth-tab-register'));
-    fireEvent.click(screen.getByTestId('demo-fill-bastian'));
+    fireEvent.change(screen.getByTestId('auth-name-input'), {
+      target: { value: 'BASTIAN' }
+    });
+    fireEvent.change(screen.getByTestId('auth-phone-input'), {
+      target: { value: '08816808152' }
+    });
     fireEvent.click(screen.getByTestId('auth-submit-btn'));
     expect(screen.getByTestId('login-error')).toHaveTextContent(
       /sudah pernah terdaftar/i
@@ -159,7 +165,12 @@ describe('App — Registrasi/Login Nama + No HP Tanpa OTP & RBAC', () => {
 
     // 5. Masuk lewat tab Login -> berhasil langsung
     fireEvent.click(screen.getByTestId('auth-tab-login'));
-    fireEvent.click(screen.getByTestId('demo-fill-bastian'));
+    fireEvent.change(screen.getByTestId('auth-name-input'), {
+      target: { value: 'BASTIAN' }
+    });
+    fireEvent.change(screen.getByTestId('auth-phone-input'), {
+      target: { value: '08816808152' }
+    });
     fireEvent.click(screen.getByTestId('auth-submit-btn'));
     await waitFor(() => {
       expect(screen.getByTestId('patrol-list')).toBeInTheDocument();

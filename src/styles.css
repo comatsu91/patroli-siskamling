@@ -1437,60 +1437,6 @@ body {
   margin-top: 4px;
 }
 
-.demo-accounts-box {
-  margin-top: 18px;
-  padding: 12px;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.8);
-  border: 1px dashed rgba(148, 163, 184, 0.32);
-}
-
-.demo-accounts-box__title {
-  margin: 0 0 8px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: #86efac;
-}
-
-.demo-accounts-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.demo-account-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-size: 0.82rem;
-  color: #cbd5e1;
-}
-
-.demo-account-row code {
-  color: #f8fafc;
-  background: rgba(255, 255, 255, 0.08);
-  padding: 1px 5px;
-  border-radius: 4px;
-}
-
-.btn-demo-fill {
-  padding: 3px 10px;
-  border-radius: 6px;
-  border: 1px solid rgba(134, 239, 172, 0.4);
-  background: rgba(22, 163, 74, 0.18);
-  color: #86efac;
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
 /* Auth Gate Card */
 .auth-gate-card {
   background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);

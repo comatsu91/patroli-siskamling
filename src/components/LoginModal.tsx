@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from 'react';
 import {
-  DEMO_RESIDENT_SAMPLES,
   loginByResident,
   registerByResident
 } from '../services/authStorage';
@@ -55,13 +54,6 @@ export function LoginModal({
     setNama('');
     setNoHp('');
     onAuthSuccess(result.user, result.accounts);
-  };
-
-  const handleFillSample = (sampleName: string, samplePhone: string) => {
-    setNama(sampleName);
-    setNoHp(samplePhone);
-    setError('');
-    setErrorCode('');
   };
 
   return (
@@ -217,32 +209,6 @@ export function LoginModal({
             {mode === 'register' ? 'Daftar Sekarang' : 'Masuk'}
           </button>
         </form>
-
-        <div className="demo-accounts-box" data-testid="demo-accounts-box">
-          <p className="demo-accounts-box__title">
-            Contoh Data Penduduk untuk Uji Presentasi
-          </p>
-          <ul className="demo-accounts-list">
-            {DEMO_RESIDENT_SAMPLES.map((sample) => (
-              <li key={sample.no_hp} className="demo-account-row">
-                <div>
-                  <span className={`role-badge role-badge--${sample.tone}`}>
-                    {sample.label}
-                  </span>{' '}
-                  <code>{sample.nama}</code> &bull; <code>{sample.no_hp}</code>
-                </div>
-                <button
-                  type="button"
-                  className="btn-demo-fill"
-                  onClick={() => handleFillSample(sample.nama, sample.no_hp)}
-                  data-testid={`demo-fill-${sample.nama.toLowerCase()}`}
-                >
-                  Isi
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
       </div>
     </div>
   );
