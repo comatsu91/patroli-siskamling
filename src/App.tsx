@@ -11,6 +11,7 @@ import { StatusFilter } from './components/StatusFilter';
 import {
   clearSession,
   loadAccounts,
+  loadResidents,
   loadSession
 } from './services/authStorage';
 import {
@@ -21,7 +22,7 @@ import {
   resetSeedPatrols,
   updatePatrol
 } from './services/patrolStorage';
-import type { PublicUser, UserAccount } from './types/auth';
+import type { PublicUser, ResidentRecord, UserAccount } from './types/auth';
 import type { PatrolEntry, PatrolStatus, StatusFilterValue } from './types/patrol';
 import {
   calculateConditionSummary,
@@ -54,6 +55,9 @@ export function App({
 
   const [currentUser, setCurrentUser] = useState<PublicUser | null>(() =>
     initialUser !== undefined ? initialUser : loadSession()
+  );
+  const [residents, setResidents] = useState<ResidentRecord[]>(() =>
+    loadResidents()
   );
   const [accounts, setAccounts] = useState<UserAccount[]>(() => loadAccounts());
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
@@ -106,9 +110,10 @@ export function App({
     setIsLoginOpen(true);
   };
 
-  const handleLoginSuccess = (user: PublicUser) => {
+  const handleAuthSuccess = (user: PublicUser, nextAccounts: UserAccount[]) => {
     setCurrentUser(user);
-    setAccounts(loadAccounts());
+    setAccounts(nextAccounts);
+    setResidents(loadResidents());
     setIsLoginOpen(false);
     setLoginNotice('');
     setActiveTab('dashboard');
@@ -212,7 +217,7 @@ export function App({
 
   const handleQuickCreatePatrol = () => {
     if (!currentUser) {
-      handleOpenLogin('Silakan login terlebih dahulu untuk mencatat patroli.');
+      handleOpenLogin('Silakan masuk atau daftar terlebih dahulu untuk mencatat patroli.');
       return;
     }
     setActiveTab('dashboard');
@@ -229,7 +234,7 @@ export function App({
 
   const handleQuickViewJournal = () => {
     if (!currentUser) {
-      handleOpenLogin('Silakan login terlebih dahulu untuk melihat daftar jurnal.');
+      handleOpenLogin('Silakan masuk atau daftar terlebih dahulu untuk melihat daftar jurnal.');
       return;
     }
     setActiveTab('dashboard');
@@ -283,15 +288,15 @@ export function App({
             aria-labelledby="auth-gate-heading"
           >
             <div className="auth-gate-card__content">
-              <span className="hero-eyebrow">Akses Terbatas</span>
+              <span className="hero-eyebrow">Akses Tanpa OTP &bull; Data Penduduk</span>
               <h2 id="auth-gate-heading">
-                Login Diperlukan untuk Form &amp; Daftar Jurnal
+                Aktivasi atau Login dengan Nama &amp; No. HP
               </h2>
               <p className="auth-gate-card__desc">
                 Anda dapat memantau ringkasan kondisi keamanan di atas tanpa login.
-                Untuk mengisi <strong>Form Jurnal Patroli</strong>, melihat{' '}
-                <strong>Daftar Jurnal</strong>, atau menggunakan fitur pengelolaan,
-                silakan masuk menggunakan akun Anda.
+                Untuk mengisi <strong>Form Jurnal Patroli</strong> atau melihat{' '}
+                <strong>Daftar Jurnal</strong>, silakan masuk atau aktivasi akun
+                menggunakan Nama dan No. HP yang terdaftar di data penduduk.
               </p>
               <button
                 type="button"
@@ -299,7 +304,7 @@ export function App({
                 onClick={() => handleOpenLogin()}
                 data-testid="auth-gate-login-btn"
               >
-                Masuk Sekarang
+                Masuk / Daftar Sekarang
               </button>
             </div>
           </section>
@@ -329,7 +334,7 @@ export function App({
                   onClick={() => setActiveTab('accounts')}
                   data-testid="tab-accounts"
                 >
-                  Kelola Akun
+                  Kelola Akun &amp; Import Excel
                 </button>
               </div>
             )}
@@ -337,16 +342,16 @@ export function App({
             {activeTab === 'accounts' && showAccountManager ? (
               <AccountManager
                 currentUser={currentUser}
+                residents={residents}
                 accounts={accounts}
-                onAccountsChange={(nextAccounts) => {
+                onDataChange={(nextResidents, nextAccounts) => {
+                  setResidents(nextResidents);
                   setAccounts(nextAccounts);
                   const refreshed = nextAccounts.find(
                     (a) => a.id === currentUser.id
                   );
                   if (refreshed) {
-                    const { password: _p, ...pub } = refreshed;
-                    void _p;
-                    setCurrentUser(pub);
+                    setCurrentUser(refreshed);
                   }
                 }}
               />
@@ -383,7 +388,7 @@ export function App({
                         <h2 id="journal-heading">Daftar Jurnal Patroli</h2>
                         <p className="card-subtitle">
                           {currentUser.role === 'anggota'
-                            ? `Menampilkan ${visibleEntries.length} dari ${roleEntries.length} catatan milik Anda/regu ${currentUser.regu}.`
+                            ? `Menampilkan ${visibleEntries.length} dari ${roleEntries.length} catatan milik Anda.`
                             : `Menampilkan ${visibleEntries.length} dari ${roleEntries.length} catatan (terbaru di atas).`}
                         </p>
                       </div>
@@ -480,7 +485,7 @@ export function App({
           setIsLoginOpen(false);
           setLoginNotice('');
         }}
-        onLoginSuccess={handleLoginSuccess}
+        onAuthSuccess={handleAuthSuccess}
       />
     </div>
   );

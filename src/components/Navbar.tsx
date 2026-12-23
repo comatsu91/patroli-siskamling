@@ -26,13 +26,13 @@ export function Navbar({ currentUser, onOpenLogin, onLogout }: NavbarProps) {
                   <span className="navbar-user__name" data-testid="navbar-user-name">
                     {currentUser.nama_lengkap}
                   </span>
-                  <span className="navbar-user__regu">{currentUser.regu}</span>
+                  <span className="navbar-user__regu">{currentUser.no_hp}</span>
                 </div>
                 <span
                   className={`role-badge role-badge--${roleMeta.tone}`}
                   data-testid="navbar-user-role"
                 >
-                  {roleMeta.label}
+                  {currentUser.jabatan_label || roleMeta.label}
                 </span>
               </div>
               <button
@@ -51,7 +51,7 @@ export function Navbar({ currentUser, onOpenLogin, onLogout }: NavbarProps) {
               onClick={onOpenLogin}
               data-testid="navbar-login-btn"
             >
-              Masuk
+              Masuk / Daftar
             </button>
           )}
         </div>

@@ -9,7 +9,7 @@ export interface RoleMeta {
 
 export const ROLE_META: Record<UserRole, RoleMeta> = {
   admin: { value: 'admin', label: 'Admin', tone: 'admin' },
-  ketua_rt: { value: 'ketua_rt', label: 'Ketua RT', tone: 'rt' },
+  ketua_rt: { value: 'ketua_rt', label: 'Pengurus / Ketua RT', tone: 'rt' },
   anggota: { value: 'anggota', label: 'Anggota', tone: 'anggota' }
 };
 
@@ -28,7 +28,7 @@ export function canViewAssistant(user: PublicUser | null): boolean {
 
 export function canManageAccounts(user: PublicUser | null): boolean {
   if (!user || !user.status_aktif) return false;
-  return user.role === 'admin' || user.role === 'ketua_rt';
+  return user.role === 'admin';
 }
 
 export function canManageRole(
@@ -50,13 +50,16 @@ export function isOwnPatrol(user: PublicUser, entry: PatrolEntry): boolean {
   if (entry.authorId && entry.authorId === user.id) {
     return true;
   }
-  return entry.officerName.trim().toLowerCase() === user.nama_lengkap.trim().toLowerCase();
+  return (
+    entry.officerName.trim().toLowerCase() ===
+    user.nama_lengkap.trim().toLowerCase()
+  );
 }
 
 export function isTeamPatrol(user: PublicUser, entry: PatrolEntry): boolean {
   if (isOwnPatrol(user, entry)) return true;
   const userRegu = user.regu.trim().toLowerCase();
-  if (!userRegu) return false;
+  if (!userRegu || userRegu === 'warga') return false;
   if (entry.authorRegu && entry.authorRegu.trim().toLowerCase() === userRegu) {
     return true;
   }
@@ -69,10 +72,6 @@ export function canEditPatrol(
 ): boolean {
   if (!user || !user.status_aktif) return false;
   if (user.role === 'admin') return true;
-  if (user.role === 'anggota') {
-    return isOwnPatrol(user, entry) && !entry.verified;
-  }
-  // ketua_rt can edit own unverified entries
   return isOwnPatrol(user, entry) && !entry.verified;
 }
 

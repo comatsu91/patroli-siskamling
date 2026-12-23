@@ -1737,3 +1737,189 @@ body {
     padding: 18px;
   }
 }
+
+/* Auth Mode Tabs (Login / Daftar) */
+.auth-mode-tabs {
+  margin-top: 14px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+}
+
+.auth-mode-tab {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #cbd5e1;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.auth-mode-tab--active {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.login-hint {
+  font-size: 0.76rem;
+  color: #94a3b8;
+}
+
+.login-hint code {
+  color: #cbd5e1;
+}
+
+.btn-inline-link {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #86efac;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* Admin Excel Import & Resident Table */
+.account-manager-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.account-import__header,
+.account-list-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.account-import__header h2,
+.account-list-header h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.file-input-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.btn-upload-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.resident-stats-row {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.resident-stat-pill {
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+  font-size: 0.82rem;
+}
+
+.resident-stat-pill--safe {
+  background: #dcfce7;
+  border-color: #86efac;
+  color: #166534;
+}
+
+.resident-stat-pill--muted {
+  background: #f8fafc;
+  color: #475569;
+}
+
+.account-filter-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.account-search-input {
+  min-width: 220px;
+  flex: 1;
+}
+
+.account-filter-select {
+  width: auto;
+  min-width: 170px;
+}
+
+.resident-table-wrap {
+  margin-top: 14px;
+  overflow-x: auto;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+}
+
+.resident-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  min-width: 680px;
+}
+
+.resident-table th,
+.resident-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-color);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.resident-table thead th {
+  background: #f8fafc;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.resident-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.resident-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.resident-role-select {
+  width: auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  font-size: 0.78rem;
+}
+
+.resident-table-empty {
+  text-align: center;
+  color: var(--text-muted);
+  padding: 20px;
+}

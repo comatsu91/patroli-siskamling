@@ -1,15 +1,21 @@
+import { SEED_RESIDENTS } from '../data/residentSeed';
 import type {
-  AccountFormInput,
-  AccountValidationErrors,
   PublicUser,
+  ResidentRecord,
   UserAccount,
   UserRole
 } from '../types/auth';
 import { sanitizePlainText } from '../utils/patrol';
-import { canManageRole, isValidRole } from '../utils/rbac';
+import { isValidRole } from '../utils/rbac';
+import {
+  mapKetToRoleAndLabel,
+  normalizePhoneNumber,
+  normalizeResidentName
+} from '../utils/resident';
 
-export const ACCOUNTS_STORAGE_KEY = 'patroli-siskamling:accounts:v1';
-export const SESSION_STORAGE_KEY = 'patroli-siskamling:session:v1';
+export const RESIDENTS_STORAGE_KEY = 'patroli-siskamling:residents:v1';
+export const ACCOUNTS_STORAGE_KEY = 'patroli-siskamling:accounts:v2';
+export const SESSION_STORAGE_KEY = 'patroli-siskamling:session:v2';
 
 export class AuthStorageError extends Error {
   constructor(message: string) {
@@ -18,40 +24,41 @@ export class AuthStorageError extends Error {
   }
 }
 
-export const DEMO_ACCOUNTS: readonly UserAccount[] = [
+export const DEMO_RESIDENT_SAMPLES = [
   {
-    id: 'user-admin',
-    nama_lengkap: 'Bpk. Admin Sistem',
-    username: 'admin',
-    password: 'admin123',
-    role: 'admin',
-    regu: 'Pengurus Inti',
-    status_aktif: true
+    nama: 'BASTIAN',
+    no_hp: '08816808152',
+    label: 'Admin',
+    tone: 'admin' as const
   },
   {
-    id: 'user-ketuart',
-    nama_lengkap: 'Bpk. Rahmat',
-    username: 'ketuart',
-    password: 'rt123',
-    role: 'ketua_rt',
-    regu: 'Pengurus RT',
-    status_aktif: true
+    nama: 'AIRLANGGA',
+    no_hp: '088232955982',
+    label: 'Ketua',
+    tone: 'rt' as const
   },
   {
-    id: 'user-anggota',
-    nama_lengkap: 'Mas Andi',
-    username: 'anggota',
-    password: 'anggota123',
-    role: 'anggota',
-    regu: 'Regu Melati',
-    status_aktif: true
+    nama: 'AGRESE',
+    no_hp: '0882003076757',
+    label: 'Anggota',
+    tone: 'anggota' as const
   }
-];
+] as const;
 
-export function toPublicUser(account: UserAccount): PublicUser {
-  const { password: _password, ...rest } = account;
-  void _password;
-  return rest;
+export function isValidResidentRecord(value: unknown): value is ResidentRecord {
+  if (!value || typeof value !== 'object') return false;
+  const c = value as Record<string, unknown>;
+  return (
+    typeof c.no === 'number' &&
+    Number.isFinite(c.no) &&
+    typeof c.nama === 'string' &&
+    c.nama.trim().length > 0 &&
+    typeof c.no_hp === 'string' &&
+    c.no_hp.trim().length > 0 &&
+    typeof c.ket === 'string' &&
+    isValidRole(c.role) &&
+    typeof c.jabatan_label === 'string'
+  );
 }
 
 export function isValidUserAccount(value: unknown): value is UserAccount {
@@ -62,14 +69,61 @@ export function isValidUserAccount(value: unknown): value is UserAccount {
     c.id.length > 0 &&
     typeof c.nama_lengkap === 'string' &&
     c.nama_lengkap.trim().length > 0 &&
-    typeof c.username === 'string' &&
-    c.username.trim().length > 0 &&
-    typeof c.password === 'string' &&
-    c.password.length > 0 &&
+    typeof c.no_hp === 'string' &&
+    c.no_hp.trim().length > 0 &&
     isValidRole(c.role) &&
+    typeof c.jabatan_label === 'string' &&
+    typeof c.ket === 'string' &&
     typeof c.regu === 'string' &&
-    typeof c.status_aktif === 'boolean'
+    typeof c.status_aktif === 'boolean' &&
+    typeof c.sudah_terdaftar === 'boolean'
   );
+}
+
+function makeAccountKey(nama: string, noHp: string): string {
+  return `${normalizeResidentName(nama)}|${normalizePhoneNumber(noHp)}`;
+}
+
+export function loadResidents(): ResidentRecord[] {
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(RESIDENTS_STORAGE_KEY);
+  } catch {
+    return SEED_RESIDENTS.map((r) => ({ ...r }));
+  }
+
+  if (raw === null) {
+    const seeded = SEED_RESIDENTS.map((r) => ({ ...r }));
+    saveResidents(seeded);
+    return seeded;
+  }
+
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed) || !parsed.every(isValidResidentRecord)) {
+      const seeded = SEED_RESIDENTS.map((r) => ({ ...r }));
+      saveResidents(seeded);
+      return seeded;
+    }
+    return parsed;
+  } catch {
+    const seeded = SEED_RESIDENTS.map((r) => ({ ...r }));
+    saveResidents(seeded);
+    return seeded;
+  }
+}
+
+export function saveResidents(residents: readonly ResidentRecord[]): void {
+  try {
+    window.localStorage.setItem(
+      RESIDENTS_STORAGE_KEY,
+      JSON.stringify(residents)
+    );
+  } catch {
+    throw new AuthStorageError(
+      'Gagal menyimpan data penduduk ke penyimpanan lokal browser.'
+    );
+  }
 }
 
 export function loadAccounts(): UserAccount[] {
@@ -77,27 +131,19 @@ export function loadAccounts(): UserAccount[] {
   try {
     raw = window.localStorage.getItem(ACCOUNTS_STORAGE_KEY);
   } catch {
-    return DEMO_ACCOUNTS.map((acc) => ({ ...acc }));
+    return [];
   }
-
-  if (raw === null) {
-    const seeded = DEMO_ACCOUNTS.map((acc) => ({ ...acc }));
-    saveAccounts(seeded);
-    return seeded;
+  if (!raw) {
+    return [];
   }
-
   try {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed) || !parsed.every(isValidUserAccount)) {
-      const seeded = DEMO_ACCOUNTS.map((acc) => ({ ...acc }));
-      saveAccounts(seeded);
-      return seeded;
+      return [];
     }
     return parsed;
   } catch {
-    const seeded = DEMO_ACCOUNTS.map((acc) => ({ ...acc }));
-    saveAccounts(seeded);
-    return seeded;
+    return [];
   }
 }
 
@@ -116,18 +162,18 @@ export function loadSession(): PublicUser | null {
     const raw = window.localStorage.getItem(SESSION_STORAGE_KEY);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return null;
-    const candidate = parsed as Record<string, unknown>;
-    if (typeof candidate.id !== 'string') return null;
-
-    // Re-sync with current account list so status_aktif & role changes take effect
-    const accounts = loadAccounts();
-    const matched = accounts.find((acc) => acc.id === candidate.id);
-    if (!matched || !matched.status_aktif) {
+    if (!isValidUserAccount(parsed)) {
       clearSession();
       return null;
     }
-    return toPublicUser(matched);
+
+    const accounts = loadAccounts();
+    const matched = accounts.find((acc) => acc.id === parsed.id);
+    if (!matched || !matched.status_aktif || !matched.sudah_terdaftar) {
+      clearSession();
+      return null;
+    }
+    return matched;
   } catch {
     return null;
   }
@@ -152,177 +198,189 @@ export function clearSession(): void {
 }
 
 export type AuthResult =
-  | { ok: true; user: PublicUser }
-  | { ok: false; error: string };
+  | { ok: true; user: PublicUser; accounts: UserAccount[] }
+  | { ok: false; code: 'INVALID_INPUT' | 'NOT_FOUND' | 'ALREADY_REGISTERED' | 'NOT_REGISTERED' | 'INACTIVE'; error: string };
 
-export function authenticateUser(
-  usernameInput: string,
-  passwordInput: string
+/** Matches normalized Name + Phone against resident directory and activates account without OTP. */
+export function registerByResident(
+  nameInput: string,
+  phoneInput: string
 ): AuthResult {
-  const username = sanitizePlainText(usernameInput).toLowerCase();
-  const password = passwordInput;
+  const normName = normalizeResidentName(nameInput);
+  const normPhone = normalizePhoneNumber(phoneInput);
 
-  if (!username || !password) {
+  if (!normName || !normPhone) {
     return {
       ok: false,
-      error: 'Username dan password wajib diisi.'
+      code: 'INVALID_INPUT',
+      error: 'Nama Lengkap dan No. HP / WhatsApp wajib diisi.'
+    };
+  }
+
+  const residents = loadResidents();
+  const resident = residents.find(
+    (r) =>
+      normalizeResidentName(r.nama) === normName &&
+      normalizePhoneNumber(r.no_hp) === normPhone
+  );
+
+  if (!resident) {
+    return {
+      ok: false,
+      code: 'NOT_FOUND',
+      error: 'Nama atau Nomor HP tidak ditemukan di data penduduk.'
     };
   }
 
   const accounts = loadAccounts();
-  const matched = accounts.find(
-    (acc) => acc.username.toLowerCase() === username
+  const key = makeAccountKey(resident.nama, resident.no_hp);
+  const existing = accounts.find(
+    (acc) => makeAccountKey(acc.nama_lengkap, acc.no_hp) === key
   );
 
-  if (!matched || matched.password !== password) {
+  if (existing && existing.sudah_terdaftar) {
     return {
       ok: false,
-      error: 'Username atau password salah. Silakan periksa kembali.'
+      code: 'ALREADY_REGISTERED',
+      error:
+        'Akun ini sudah pernah terdaftar. Silakan masuk melalui tab Masuk / Login.'
+    };
+  }
+
+  const mapped = mapKetToRoleAndLabel(resident.ket);
+  const newAccount: UserAccount = {
+    id:
+      existing?.id ??
+      `res-${resident.no}-${Date.now().toString(36)}`,
+    nama_lengkap: sanitizePlainText(resident.nama),
+    no_hp: resident.no_hp,
+    role: mapped.role,
+    jabatan_label: mapped.jabatan_label,
+    ket: resident.ket,
+    regu: mapped.role === 'anggota' ? 'Warga' : mapped.jabatan_label,
+    status_aktif: true,
+    sudah_terdaftar: true,
+    registeredAt: new Date().toISOString()
+  };
+
+  const nextAccounts = existing
+    ? accounts.map((acc) => (acc.id === existing.id ? newAccount : acc))
+    : [...accounts, newAccount];
+
+  saveAccounts(nextAccounts);
+  saveSession(newAccount);
+  return { ok: true, user: newAccount, accounts: nextAccounts };
+}
+
+/** Logs in an already-registered resident by matching normalized Name + Phone without OTP. */
+export function loginByResident(
+  nameInput: string,
+  phoneInput: string
+): AuthResult {
+  const normName = normalizeResidentName(nameInput);
+  const normPhone = normalizePhoneNumber(phoneInput);
+
+  if (!normName || !normPhone) {
+    return {
+      ok: false,
+      code: 'INVALID_INPUT',
+      error: 'Nama Lengkap dan No. HP / WhatsApp wajib diisi.'
+    };
+  }
+
+  const residents = loadResidents();
+  const resident = residents.find(
+    (r) =>
+      normalizeResidentName(r.nama) === normName &&
+      normalizePhoneNumber(r.no_hp) === normPhone
+  );
+
+  if (!resident) {
+    return {
+      ok: false,
+      code: 'NOT_FOUND',
+      error: 'Nama atau Nomor HP tidak ditemukan di data penduduk.'
+    };
+  }
+
+  const accounts = loadAccounts();
+  const key = makeAccountKey(resident.nama, resident.no_hp);
+  const matched = accounts.find(
+    (acc) => makeAccountKey(acc.nama_lengkap, acc.no_hp) === key
+  );
+
+  if (!matched || !matched.sudah_terdaftar) {
+    return {
+      ok: false,
+      code: 'NOT_REGISTERED',
+      error:
+        'Nomor ditemukan, silakan lakukan Daftar / Aktivasi terlebih dahulu.'
     };
   }
 
   if (!matched.status_aktif) {
     return {
       ok: false,
-      error:
-        'Akun ini sedang dinonaktifkan. Silakan hubungi Admin atau Ketua RT.'
+      code: 'INACTIVE',
+      error: 'Akun ini sedang dinonaktifkan. Silakan hubungi Admin.'
     };
   }
 
-  const publicUser = toPublicUser(matched);
-  saveSession(publicUser);
-  return { ok: true, user: publicUser };
+  saveSession(matched);
+  return { ok: true, user: matched, accounts };
 }
 
-export function validateAccountInput(
-  input: AccountFormInput,
-  options: { requirePassword: boolean; existingUsernames: string[] }
-): AccountValidationErrors {
-  const errors: AccountValidationErrors = {};
-  const nama = sanitizePlainText(input.nama_lengkap);
-  const username = sanitizePlainText(input.username).toLowerCase();
-  const regu = sanitizePlainText(input.regu);
-
-  if (!nama) {
-    errors.nama_lengkap = 'Nama lengkap wajib diisi.';
-  } else if (nama.length < 3) {
-    errors.nama_lengkap = 'Nama lengkap minimal 3 karakter.';
-  } else if (nama.length > 80) {
-    errors.nama_lengkap = 'Nama lengkap maksimal 80 karakter.';
+/** Imports a new resident list (Admin only), preserving registration state for matching residents. */
+export function importResidents(
+  actor: PublicUser,
+  imported: readonly ResidentRecord[]
+): { residents: ResidentRecord[]; accounts: UserAccount[] } {
+  if (actor.role !== 'admin') {
+    throw new AuthStorageError(
+      'Hanya Admin yang memiliki hak akses untuk mengimpor data penduduk.'
+    );
   }
 
-  if (!username) {
-    errors.username = 'Username wajib diisi.';
-  } else if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
-    errors.username =
-      'Username 3–32 karakter (huruf kecil, angka, titik, garis bawah, atau strip).';
-  } else if (options.existingUsernames.includes(username)) {
-    errors.username = 'Username sudah digunakan oleh akun lain.';
+  const existingAccounts = loadAccounts();
+  const residentByKey = new Map<string, ResidentRecord>();
+  for (const r of imported) {
+    residentByKey.set(makeAccountKey(r.nama, r.no_hp), r);
   }
 
-  if (options.requirePassword) {
-    if (!input.password) {
-      errors.password = 'Password wajib diisi.';
-    } else if (input.password.length < 4) {
-      errors.password = 'Password minimal 4 karakter.';
+  const updatedAccounts = existingAccounts.map((acc) => {
+    const matched = residentByKey.get(
+      makeAccountKey(acc.nama_lengkap, acc.no_hp)
+    );
+    if (!matched) {
+      return acc;
     }
-  } else if (input.password.length > 0 && input.password.length < 4) {
-    errors.password = 'Password minimal 4 karakter.';
-  }
+    const mapped = mapKetToRoleAndLabel(matched.ket);
+    return {
+      ...acc,
+      ket: matched.ket,
+      role: mapped.role,
+      jabatan_label: mapped.jabatan_label,
+      regu: mapped.role === 'anggota' ? 'Warga' : mapped.jabatan_label
+    };
+  });
 
-  if (!isValidRole(input.role)) {
-    errors.role = 'Role akun tidak valid.';
-  }
-
-  if (!regu) {
-    errors.regu = 'Regu / jabatan wajib diisi.';
-  } else if (regu.length < 2) {
-    errors.regu = 'Regu minimal 2 karakter.';
-  }
-
-  return errors;
+  const cleanResidents = imported.map((r) => ({ ...r }));
+  saveResidents(cleanResidents);
+  saveAccounts(updatedAccounts);
+  return { residents: cleanResidents, accounts: updatedAccounts };
 }
 
-export function createAccount(
-  actor: PublicUser,
-  accounts: readonly UserAccount[],
-  input: AccountFormInput
-): UserAccount[] {
-  if (!canManageRole(actor, input.role)) {
-    throw new AuthStorageError(
-      'Anda tidak memiliki hak akses untuk membuat akun dengan role ini.'
-    );
-  }
-
-  const newAccount: UserAccount = {
-    id:
-      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-        ? `user-${crypto.randomUUID()}`
-        : `user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    nama_lengkap: sanitizePlainText(input.nama_lengkap),
-    username: sanitizePlainText(input.username).toLowerCase(),
-    password: input.password,
-    role: input.role,
-    regu: sanitizePlainText(input.regu),
-    status_aktif: true
-  };
-
-  const updated = [...accounts, newAccount];
-  saveAccounts(updated);
-  return updated;
-}
-
-export function updateAccount(
-  actor: PublicUser,
-  accounts: readonly UserAccount[],
-  accountId: string,
-  patch: Partial<Pick<UserAccount, 'nama_lengkap' | 'username' | 'role' | 'regu'>>
-): UserAccount[] {
-  const target = accounts.find((acc) => acc.id === accountId);
-  if (!target) {
-    throw new AuthStorageError('Akun tidak ditemukan.');
-  }
-  if (!canManageRole(actor, target.role)) {
-    throw new AuthStorageError(
-      'Anda tidak memiliki hak akses untuk mengubah akun ini.'
-    );
-  }
-  const nextRole: UserRole = patch.role ?? target.role;
-  if (!canManageRole(actor, nextRole)) {
-    throw new AuthStorageError(
-      'Anda tidak memiliki hak akses untuk mengubah role menjadi level ini.'
-    );
-  }
-
-  const updated = accounts.map((acc) =>
-    acc.id === accountId
-      ? {
-          ...acc,
-          nama_lengkap:
-            patch.nama_lengkap !== undefined
-              ? sanitizePlainText(patch.nama_lengkap)
-              : acc.nama_lengkap,
-          username:
-            patch.username !== undefined
-              ? sanitizePlainText(patch.username).toLowerCase()
-              : acc.username,
-          role: nextRole,
-          regu:
-            patch.regu !== undefined
-              ? sanitizePlainText(patch.regu)
-              : acc.regu
-        }
-      : acc
-  );
-  saveAccounts(updated);
-  return updated;
-}
-
+/** Toggles active status of a registered account (Admin only). */
 export function toggleAccountStatus(
   actor: PublicUser,
   accounts: readonly UserAccount[],
   accountId: string
 ): UserAccount[] {
+  if (actor.role !== 'admin') {
+    throw new AuthStorageError(
+      'Hanya Admin yang dapat mengubah status aktif akun.'
+    );
+  }
   const target = accounts.find((acc) => acc.id === accountId);
   if (!target) {
     throw new AuthStorageError('Akun tidak ditemukan.');
@@ -330,11 +388,6 @@ export function toggleAccountStatus(
   if (target.id === actor.id) {
     throw new AuthStorageError(
       'Tidak dapat menonaktifkan akun yang sedang digunakan.'
-    );
-  }
-  if (!canManageRole(actor, target.role)) {
-    throw new AuthStorageError(
-      'Anda tidak memiliki hak akses untuk mengubah status akun ini.'
     );
   }
 
@@ -347,27 +400,43 @@ export function toggleAccountStatus(
   return updated;
 }
 
-export function resetAccountPassword(
+/** Allows Admin to manually adjust a registered user's RBAC role. */
+export function updateAccountRole(
   actor: PublicUser,
   accounts: readonly UserAccount[],
   accountId: string,
-  newPassword: string
+  nextRole: UserRole
 ): UserAccount[] {
+  if (actor.role !== 'admin') {
+    throw new AuthStorageError('Hanya Admin yang dapat mengubah role akun.');
+  }
   const target = accounts.find((acc) => acc.id === accountId);
   if (!target) {
     throw new AuthStorageError('Akun tidak ditemukan.');
   }
-  if (!canManageRole(actor, target.role)) {
+  if (target.id === actor.id && nextRole !== 'admin') {
     throw new AuthStorageError(
-      'Anda tidak memiliki hak akses untuk mereset password akun ini.'
+      'Tidak dapat menurunkan role akun Admin yang sedang digunakan.'
     );
   }
-  if (!newPassword || newPassword.length < 4) {
-    throw new AuthStorageError('Password baru minimal 4 karakter.');
-  }
+
+  const defaultLabel =
+    nextRole === 'admin'
+      ? 'Admin'
+      : nextRole === 'ketua_rt'
+        ? target.role === 'ketua_rt'
+          ? target.jabatan_label
+          : 'Pengurus / Ketua RT'
+        : 'Anggota';
 
   const updated = accounts.map((acc) =>
-    acc.id === accountId ? { ...acc, password: newPassword } : acc
+    acc.id === accountId
+      ? {
+          ...acc,
+          role: nextRole,
+          jabatan_label: defaultLabel
+        }
+      : acc
   );
   saveAccounts(updated);
   return updated;

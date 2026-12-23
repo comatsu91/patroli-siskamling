@@ -1,25 +1,31 @@
 export type UserRole = 'admin' | 'ketua_rt' | 'anggota';
 
+export interface ResidentRecord {
+  no: number;
+  nama: string;
+  no_hp: string;
+  ket: string;
+  role: UserRole;
+  jabatan_label: string;
+}
+
 export interface UserAccount {
   id: string;
   nama_lengkap: string;
-  username: string;
-  password: string;
+  no_hp: string;
   role: UserRole;
+  jabatan_label: string;
+  ket: string;
   regu: string;
   status_aktif: boolean;
+  sudah_terdaftar: boolean;
+  registeredAt?: string;
 }
 
-export type PublicUser = Omit<UserAccount, 'password'>;
+export type PublicUser = UserAccount;
 
-export interface AccountFormInput {
-  nama_lengkap: string;
-  username: string;
-  password: string;
-  role: UserRole;
-  regu: string;
+export interface ResidentValidationResult {
+  total: number;
+  residents: ResidentRecord[];
+  sheetName: string;
 }
-
-export type AccountValidationErrors = Partial<
-  Record<'nama_lengkap' | 'username' | 'password' | 'role' | 'regu', string>
->;

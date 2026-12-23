@@ -1,48 +1,67 @@
 import { useState, type FormEvent } from 'react';
-import { authenticateUser, DEMO_ACCOUNTS } from '../services/authStorage';
-import type { PublicUser } from '../types/auth';
-import { ROLE_META } from '../utils/rbac';
+import {
+  DEMO_RESIDENT_SAMPLES,
+  loginByResident,
+  registerByResident
+} from '../services/authStorage';
+import type { PublicUser, UserAccount } from '../types/auth';
+
+type AuthMode = 'login' | 'register';
 
 interface LoginModalProps {
   isOpen: boolean;
   notice?: string;
   onClose: () => void;
-  onLoginSuccess: (user: PublicUser) => void;
+  onAuthSuccess: (user: PublicUser, accounts: UserAccount[]) => void;
 }
 
 export function LoginModal({
   isOpen,
   notice,
   onClose,
-  onLoginSuccess
+  onAuthSuccess
 }: LoginModalProps) {
-  const [username, setUsername] = useState<string>('');
-  const [password, setPassword] = useState<string>('');
-  const [showPassword, setShowPassword] = useState<boolean>(false);
+  const [mode, setMode] = useState<AuthMode>('login');
+  const [nama, setNama] = useState<string>('');
+  const [noHp, setNoHp] = useState<string>('');
   const [error, setError] = useState<string>('');
+  const [errorCode, setErrorCode] = useState<string>('');
 
   if (!isOpen) {
     return null;
   }
 
-  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const result = authenticateUser(username, password);
-    if (!result.ok) {
-      setError(result.error);
-      return;
-    }
+  const switchMode = (nextMode: AuthMode) => {
+    setMode(nextMode);
     setError('');
-    setUsername('');
-    setPassword('');
-    setShowPassword(false);
-    onLoginSuccess(result.user);
+    setErrorCode('');
   };
 
-  const handleFillDemo = (demoUsername: string, demoPassword: string) => {
-    setUsername(demoUsername);
-    setPassword(demoPassword);
+  const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const result =
+      mode === 'register'
+        ? registerByResident(nama, noHp)
+        : loginByResident(nama, noHp);
+
+    if (!result.ok) {
+      setError(result.error);
+      setErrorCode(result.code);
+      return;
+    }
+
     setError('');
+    setErrorCode('');
+    setNama('');
+    setNoHp('');
+    onAuthSuccess(result.user, result.accounts);
+  };
+
+  const handleFillSample = (sampleName: string, samplePhone: string) => {
+    setNama(sampleName);
+    setNoHp(samplePhone);
+    setError('');
+    setErrorCode('');
   };
 
   return (
@@ -56,12 +75,18 @@ export function LoginModal({
       <div className="login-card">
         <div className="login-card__header">
           <div>
-            <span className="hero-eyebrow">Akses Keamanan Swakarsa</span>
+            <span className="hero-eyebrow">Tanpa OTP &bull; Data Penduduk Excel</span>
             <h2 id="login-modal-title" className="login-card__title">
-              Masuk ke Patroli Siskamling
+              {mode === 'register'
+                ? 'Daftar / Aktivasi Akun'
+                : 'Masuk ke Patroli Siskamling'}
             </h2>
             <p className="login-card__subtitle">
-              Silakan login sesuai akun Anda untuk mencatat, memantau, atau mengelola laporan ronda.
+              Cocokkan <strong>Nama Lengkap</strong> dan{' '}
+              <strong>No. HP / WhatsApp</strong> sesuai data penduduk untuk{' '}
+              {mode === 'register'
+                ? 'mengaktifkan akun & menetapkan jabatan otomatis.'
+                : 'masuk ke dasbor.'}
             </p>
           </div>
           <button
@@ -75,6 +100,29 @@ export function LoginModal({
           </button>
         </div>
 
+        <div className="auth-mode-tabs" role="tablist" aria-label="Pilih mode akses">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'login'}
+            className={`auth-mode-tab ${mode === 'login' ? 'auth-mode-tab--active' : ''}`}
+            onClick={() => switchMode('login')}
+            data-testid="auth-tab-login"
+          >
+            Masuk / Login
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={mode === 'register'}
+            className={`auth-mode-tab ${mode === 'register' ? 'auth-mode-tab--active' : ''}`}
+            onClick={() => switchMode('register')}
+            data-testid="auth-tab-register"
+          >
+            Daftar / Aktivasi Akun
+          </button>
+        </div>
+
         {notice && (
           <div className="login-notice" role="status">
             {notice}
@@ -82,89 +130,112 @@ export function LoginModal({
         )}
 
         {error && (
-          <div className="alert alert--error login-alert" role="alert" data-testid="login-error">
-            {error}
+          <div
+            className="alert alert--error login-alert"
+            role="alert"
+            data-testid="login-error"
+          >
+            <span>{error}</span>
+            {errorCode === 'NOT_REGISTERED' && (
+              <button
+                type="button"
+                className="btn-inline-link"
+                onClick={() => switchMode('register')}
+              >
+                Buka Tab Daftar / Aktivasi &rarr;
+              </button>
+            )}
+            {errorCode === 'ALREADY_REGISTERED' && (
+              <button
+                type="button"
+                className="btn-inline-link"
+                onClick={() => switchMode('login')}
+              >
+                Buka Tab Masuk / Login &rarr;
+              </button>
+            )}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="login-form" noValidate>
           <div className="form-group">
-            <label htmlFor="login-username" className="login-label">
-              Username
+            <label htmlFor="auth-nama" className="login-label">
+              Nama Lengkap
             </label>
             <input
-              id="login-username"
-              name="username"
+              id="auth-nama"
+              name="nama"
               type="text"
-              autoComplete="username"
-              placeholder="Masukkan username"
+              autoComplete="name"
+              placeholder="Contoh: BASTIAN"
               className="login-input"
-              value={username}
+              value={nama}
               onChange={(e) => {
-                setUsername(e.target.value);
-                if (error) setError('');
+                setNama(e.target.value);
+                if (error) {
+                  setError('');
+                  setErrorCode('');
+                }
               }}
-              data-testid="login-username-input"
+              data-testid="auth-name-input"
               autoFocus
             />
           </div>
 
           <div className="form-group">
-            <label htmlFor="login-password" className="login-label">
-              Password
+            <label htmlFor="auth-phone" className="login-label">
+              No. HP / WhatsApp
             </label>
-            <div className="password-field">
-              <input
-                id="login-password"
-                name="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                placeholder="Masukkan password"
-                className="login-input password-field__input"
-                value={password}
-                onChange={(e) => {
-                  setPassword(e.target.value);
-                  if (error) setError('');
-                }}
-                data-testid="login-password-input"
-              />
-              <button
-                type="button"
-                className="password-toggle-btn"
-                onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                data-testid="toggle-password-btn"
-              >
-                {showPassword ? 'Sembunyikan' : 'Tampilkan'}
-              </button>
-            </div>
+            <input
+              id="auth-phone"
+              name="no_hp"
+              type="tel"
+              autoComplete="tel"
+              placeholder="Contoh: 08816808152 atau +628816808152"
+              className="login-input"
+              value={noHp}
+              onChange={(e) => {
+                setNoHp(e.target.value);
+                if (error) {
+                  setError('');
+                  setErrorCode('');
+                }
+              }}
+              data-testid="auth-phone-input"
+            />
+            <span className="login-hint">
+              Format <code>08...</code>, <code>8...</code>, <code>628...</code>,
+              atau <code>+628...</code> disamakan otomatis.
+            </span>
           </div>
 
           <button
             type="submit"
             className="btn-hero-primary login-submit-btn"
-            data-testid="login-submit-btn"
+            data-testid="auth-submit-btn"
           >
-            Masuk
+            {mode === 'register' ? 'Daftar Sekarang' : 'Masuk'}
           </button>
         </form>
 
         <div className="demo-accounts-box" data-testid="demo-accounts-box">
-          <p className="demo-accounts-box__title">Akun Demo Presentasi</p>
+          <p className="demo-accounts-box__title">
+            Contoh Data Penduduk untuk Uji Presentasi
+          </p>
           <ul className="demo-accounts-list">
-            {DEMO_ACCOUNTS.map((acc) => (
-              <li key={acc.id} className="demo-account-row">
+            {DEMO_RESIDENT_SAMPLES.map((sample) => (
+              <li key={sample.no_hp} className="demo-account-row">
                 <div>
-                  <span className={`role-badge role-badge--${ROLE_META[acc.role].tone}`}>
-                    {ROLE_META[acc.role].label}
+                  <span className={`role-badge role-badge--${sample.tone}`}>
+                    {sample.label}
                   </span>{' '}
-                  <code>{acc.username}</code> / <code>{acc.password}</code>
+                  <code>{sample.nama}</code> &bull; <code>{sample.no_hp}</code>
                 </div>
                 <button
                   type="button"
                   className="btn-demo-fill"
-                  onClick={() => handleFillDemo(acc.username, acc.password)}
-                  data-testid={`demo-fill-${acc.username}`}
+                  onClick={() => handleFillSample(sample.nama, sample.no_hp)}
+                  data-testid={`demo-fill-${sample.nama.toLowerCase()}`}
                 >
                   Isi
                 </button>
