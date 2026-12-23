@@ -26,7 +26,10 @@ export function buildSeedPatrols(): PatrolEntry[] {
       area: 'Pos Utama & Blok A',
       status: 'aman',
       notes: 'Gerbang utama terkunci rapi, penerangan jalan menyala normal.',
-      createdAt: new Date(now - 2 * hour).toISOString()
+      createdAt: new Date(now - 2 * hour).toISOString(),
+      authorId: 'user-anggota',
+      authorRegu: 'Regu Melati',
+      verified: false
     },
     {
       id: 'seed-2',
@@ -35,7 +38,10 @@ export function buildSeedPatrols(): PatrolEntry[] {
       area: 'Gang Kenanga / Blok C',
       status: 'perlu_perhatian',
       notes: 'Lampu PJU di pertigaan Blok C padam, perlu dilaporkan ke pengurus RT.',
-      createdAt: new Date(now - 6 * hour).toISOString()
+      createdAt: new Date(now - 6 * hour).toISOString(),
+      authorId: 'user-other-1',
+      authorRegu: 'Regu Kenanga',
+      verified: false
     },
     {
       id: 'seed-3',
@@ -44,7 +50,13 @@ export function buildSeedPatrols(): PatrolEntry[] {
       area: 'Gerbang Selatan',
       status: 'insiden',
       notes: 'Ditemukan pagar samping belum terkunci dan ada orang tidak dikenal melintas; sudah ditegur dan diamankan.',
-      createdAt: new Date(now - 26 * hour).toISOString()
+      createdAt: new Date(now - 26 * hour).toISOString(),
+      authorId: 'user-other-2',
+      authorRegu: 'Regu Garuda',
+      verified: true,
+      verifiedBy: 'Bpk. Rahmat',
+      verifiedAt: new Date(now - 25 * hour).toISOString(),
+      followUpNote: 'Gembok pagar samping sudah diganti dan dilaporkan ke pengurus RW.'
     }
   ]);
 }
@@ -110,6 +122,31 @@ export function addPatrol(
   newEntry: PatrolEntry
 ): PatrolEntry[] {
   const updated = sortPatrolsNewestFirst([newEntry, ...existing]);
+  savePatrols(updated);
+  return updated;
+}
+
+/** Updates an existing patrol entry and saves to storage. */
+export function updatePatrol(
+  existing: readonly PatrolEntry[],
+  entryId: string,
+  patch: Partial<PatrolEntry>
+): PatrolEntry[] {
+  const updated = sortPatrolsNewestFirst(
+    existing.map((entry) =>
+      entry.id === entryId ? { ...entry, ...patch } : entry
+    )
+  );
+  savePatrols(updated);
+  return updated;
+}
+
+/** Deletes a single patrol entry by id and saves to storage. */
+export function deletePatrol(
+  existing: readonly PatrolEntry[],
+  entryId: string
+): PatrolEntry[] {
+  const updated = existing.filter((entry) => entry.id !== entryId);
   savePatrols(updated);
   return updated;
 }

@@ -10,6 +10,12 @@ export interface PatrolEntry {
   status: PatrolStatus;
   notes: string;
   createdAt: string;
+  authorId?: string;
+  authorRegu?: string;
+  verified?: boolean;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  followUpNote?: string;
 }
 
 export interface PatrolFormInput {

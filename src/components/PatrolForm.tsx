@@ -1,4 +1,5 @@
-import { useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useState, type FormEvent, type RefObject } from 'react';
+import type { PublicUser } from '../types/auth';
 import type {
   PatrolEntry,
   PatrolFormInput,
@@ -13,26 +14,64 @@ import {
 } from '../utils/patrol';
 
 interface PatrolFormProps {
+  currentUser: PublicUser;
+  editingEntry?: PatrolEntry | null;
   onAddPatrol: (entry: PatrolEntry) => Promise<void> | void;
+  onUpdatePatrol?: (
+    entryId: string,
+    patch: Partial<PatrolEntry>
+  ) => Promise<void> | void;
+  onCancelEdit?: () => void;
   firstInputRef?: RefObject<HTMLInputElement>;
 }
 
-function createInitialFormState(): PatrolFormInput {
+function createInitialFormState(officerName: string): PatrolFormInput {
   return {
     patrolAt: toLocalDateTimeInputValue(),
-    officerName: '',
+    officerName,
     area: '',
     status: 'aman',
     notes: ''
   };
 }
 
-export function PatrolForm({ onAddPatrol, firstInputRef }: PatrolFormProps) {
-  const [form, setForm] = useState<PatrolFormInput>(createInitialFormState);
+export function PatrolForm({
+  currentUser,
+  editingEntry = null,
+  onAddPatrol,
+  onUpdatePatrol,
+  onCancelEdit,
+  firstInputRef
+}: PatrolFormProps) {
+  const [form, setForm] = useState<PatrolFormInput>(() =>
+    createInitialFormState(currentUser.nama_lengkap)
+  );
   const [errors, setErrors] = useState<ValidationErrors>({});
   const [submitError, setSubmitError] = useState<string>('');
   const [successMessage, setSuccessMessage] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+
+  // Sync officerName with logged-in user or populate form when editing an entry
+  useEffect(() => {
+    if (editingEntry) {
+      const parsed = new Date(editingEntry.patrolAt);
+      setForm({
+        patrolAt: Number.isNaN(parsed.getTime())
+          ? toLocalDateTimeInputValue()
+          : toLocalDateTimeInputValue(parsed),
+        officerName: editingEntry.officerName,
+        area: editingEntry.area,
+        status: editingEntry.status,
+        notes: editingEntry.notes
+      });
+      setErrors({});
+      setSubmitError('');
+      setSuccessMessage('');
+    } else {
+      setForm(createInitialFormState(currentUser.nama_lengkap));
+      setErrors({});
+    }
+  }, [currentUser.nama_lengkap, editingEntry]);
 
   const handleFieldChange = <K extends keyof PatrolFormInput>(
     field: K,
@@ -78,7 +117,11 @@ export function PatrolForm({ onAddPatrol, firstInputRef }: PatrolFormProps) {
       return;
     }
 
-    const validationErrors = validatePatrolInput(form);
+    const effectiveForm: PatrolFormInput = editingEntry
+      ? form
+      : { ...form, officerName: currentUser.nama_lengkap };
+
+    const validationErrors = validatePatrolInput(effectiveForm);
     if (Object.keys(validationErrors).length > 0) {
       setErrors(validationErrors);
       setSubmitError('');
@@ -89,11 +132,31 @@ export function PatrolForm({ onAddPatrol, firstInputRef }: PatrolFormProps) {
     setIsSubmitting(true);
     setSubmitError('');
     try {
-      const newEntry = createPatrolEntry(form);
-      await onAddPatrol(newEntry);
-      setForm(createInitialFormState());
-      setErrors({});
-      setSuccessMessage('Jurnal patroli berhasil disimpan ke daftar.');
+      if (editingEntry && onUpdatePatrol) {
+        const normalized = createPatrolEntry(effectiveForm);
+        await onUpdatePatrol(editingEntry.id, {
+          patrolAt: normalized.patrolAt,
+          officerName: normalized.officerName,
+          area: normalized.area,
+          status: normalized.status,
+          notes: normalized.notes
+        });
+        setForm(createInitialFormState(currentUser.nama_lengkap));
+        setErrors({});
+        setSuccessMessage('Perubahan jurnal patroli berhasil disimpan.');
+        onCancelEdit?.();
+      } else {
+        const newEntry: PatrolEntry = {
+          ...createPatrolEntry(effectiveForm),
+          authorId: currentUser.id,
+          authorRegu: currentUser.regu,
+          verified: false
+        };
+        await onAddPatrol(newEntry);
+        setForm(createInitialFormState(currentUser.nama_lengkap));
+        setErrors({});
+        setSuccessMessage('Jurnal patroli berhasil disimpan ke daftar.');
+      }
     } catch (error) {
       const message =
         error instanceof Error && error.message
@@ -112,9 +175,13 @@ export function PatrolForm({ onAddPatrol, firstInputRef }: PatrolFormProps) {
   return (
     <section className="card form-card" aria-labelledby="form-heading">
       <div className="card-header">
-        <h2 id="form-heading">Form Jurnal Patroli</h2>
+        <h2 id="form-heading">
+          {editingEntry ? 'Edit Jurnal Patroli' : 'Form Jurnal Patroli'}
+        </h2>
         <p className="card-subtitle">
-          Catat hasil ronda warga secara terstruktur agar mudah dipantau pengurus RT/RW.
+          {editingEntry
+            ? 'Perbarui detail laporan patroli lalu simpan perubahan.'
+            : 'Catat hasil ronda warga secara terstruktur agar mudah dipantau pengurus RT/RW.'}
         </p>
       </div>
 
@@ -155,20 +222,27 @@ export function PatrolForm({ onAddPatrol, firstInputRef }: PatrolFormProps) {
 
         <div className="form-group">
           <label htmlFor="officerName" className="form-label">
-            Nama Petugas / Regu Ronda <span className="required-mark">*</span>
+            Nama Petugas / Pelapor <span className="required-mark">*</span>
           </label>
           <input
             id="officerName"
             name="officerName"
             type="text"
             maxLength={80}
-            placeholder="Contoh: Regu Melati / Pak Budi"
-            className={`form-input ${errors.officerName ? 'form-input--error' : ''}`}
+            className={`form-input ${!editingEntry ? 'form-input--readonly' : ''} ${
+              errors.officerName ? 'form-input--error' : ''
+            }`}
             value={form.officerName}
+            readOnly={!editingEntry}
             onChange={(e) => handleFieldChange('officerName', e.target.value)}
             aria-invalid={Boolean(errors.officerName)}
             disabled={isSubmitting}
           />
+          {!editingEntry && (
+            <span className="field-hint">
+              Terisi otomatis dari akun login ({currentUser.regu}).
+            </span>
+          )}
           {errors.officerName && (
             <p className="field-error" role="alert">
               {errors.officerName}
@@ -263,9 +337,25 @@ export function PatrolForm({ onAddPatrol, firstInputRef }: PatrolFormProps) {
           )}
         </div>
 
-        <button type="submit" className="btn-primary" disabled={isSubmitting}>
-          {isSubmitting ? 'Menyimpan...' : 'Simpan Jurnal Patroli'}
-        </button>
+        <div className="form-actions-row">
+          <button type="submit" className="btn-primary" disabled={isSubmitting}>
+            {isSubmitting
+              ? 'Menyimpan...'
+              : editingEntry
+                ? 'Simpan Perubahan'
+                : 'Simpan Jurnal Patroli'}
+          </button>
+          {editingEntry && onCancelEdit && (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={onCancelEdit}
+              disabled={isSubmitting}
+            >
+              Batal
+            </button>
+          )}
+        </div>
       </form>
     </section>
   );

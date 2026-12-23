@@ -8,10 +8,15 @@ import {
   HERO_VISUAL_MAP,
   resolveHeroVisual
 } from './components/HeroSection';
+import { DEMO_ACCOUNTS, toPublicUser } from './services/authStorage';
 import { PatrolStorageError, STORAGE_KEY } from './services/patrolStorage';
 import type { PatrolEntry } from './types/patrol';
 
-describe('App — Skenario Utama MVP Patroli Siskamling', () => {
+const ADMIN_USER = toPublicUser(DEMO_ACCOUNTS[0]);
+const KETUA_RT_USER = toPublicUser(DEMO_ACCOUNTS[1]);
+const ANGGOTA_USER = toPublicUser(DEMO_ACCOUNTS[2]);
+
+describe('App — Skenario Utama & RBAC Patroli Siskamling', () => {
   beforeEach(() => {
     window.localStorage.clear();
   });
@@ -21,6 +26,55 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
     vi.restoreAllMocks();
   });
 
+  it('menampilkan ringkasan publik saat belum login namun mewajibkan login untuk form & jurnal', async () => {
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('summary-total')).toHaveTextContent('3');
+    });
+
+    expect(screen.getByTestId('hero-section')).toBeInTheDocument();
+    expect(screen.getByTestId('auth-gate')).toBeInTheDocument();
+    expect(screen.queryByTestId('patrol-list')).not.toBeInTheDocument();
+
+    // Klik CTA Hero saat belum login membuka modal Login
+    fireEvent.click(screen.getByTestId('hero-cta-form'));
+    expect(screen.getByTestId('login-modal')).toBeInTheDocument();
+    expect(screen.getByTestId('demo-accounts-box')).toBeInTheDocument();
+
+    // Uji toggle tampilkan/sembunyikan password
+    const passwordInput = screen.getByTestId('login-password-input');
+    expect(passwordInput).toHaveAttribute('type', 'password');
+    fireEvent.click(screen.getByTestId('toggle-password-btn'));
+    expect(passwordInput).toHaveAttribute('type', 'text');
+
+    // Login gagal menampilkan pesan error
+    fireEvent.change(screen.getByTestId('login-username-input'), {
+      target: { value: 'admin' }
+    });
+    fireEvent.change(passwordInput, { target: { value: 'salah' } });
+    fireEvent.click(screen.getByTestId('login-submit-btn'));
+    expect(screen.getByTestId('login-error')).toHaveTextContent(/salah/i);
+
+    // Login berhasil menggunakan akun demo Admin
+    fireEvent.click(screen.getByTestId('demo-fill-admin'));
+    fireEvent.click(screen.getByTestId('login-submit-btn'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('login-modal')).not.toBeInTheDocument();
+      expect(screen.getByTestId('patrol-list')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('navbar-user-name')).toHaveTextContent(
+      ADMIN_USER.nama_lengkap
+    );
+    expect(screen.getByTestId('navbar-user-role')).toHaveTextContent('Admin');
+    expect(screen.getByTestId('tab-accounts')).toBeInTheDocument();
+
+    // Logout mengembalikan ke tampilan publik dengan auth gate
+    fireEvent.click(screen.getByTestId('navbar-logout-btn'));
+    expect(screen.getByTestId('auth-gate')).toBeInTheDocument();
+  });
+
   it('menampilkan kondisi loading lalu memuat data jurnal awal', async () => {
     let resolveLoad!: (entries: never[]) => void;
     const deferredLoader = () =>
@@ -28,7 +82,7 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
         resolveLoad = resolve;
       });
 
-    render(<App loadEntries={deferredLoader} />);
+    render(<App initialUser={ADMIN_USER} loadEntries={deferredLoader} />);
 
     expect(screen.getByTestId('loading-state')).toBeInTheDocument();
     expect(screen.getByText(/Memuat data jurnal patroli/i)).toBeInTheDocument();
@@ -43,7 +97,7 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
   it('menangani error pembacaan penyimpanan dan dapat memulihkan data contoh', async () => {
     window.localStorage.setItem(STORAGE_KEY, '{corrupted-json');
 
-    render(<App />);
+    render(<App initialUser={ADMIN_USER} />);
 
     await waitFor(() => {
       expect(screen.getByTestId('load-error')).toBeInTheDocument();
@@ -57,26 +111,24 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
     });
   });
 
-  it('menolak pengiriman form kosong atau kurang panjang dan menampilkan pesan validasi', async () => {
-    render(<App />);
+  it('menolak pengiriman form kosong atau kurang panjang dan mengisi otomatis nama pelapor', async () => {
+    render(<App initialUser={ADMIN_USER} />);
 
     await waitFor(() => {
       expect(screen.getByTestId('patrol-list')).toBeInTheDocument();
     });
 
+    const officerInput = screen.getByLabelText(/Nama Petugas/i);
+    expect(officerInput).toHaveValue(ADMIN_USER.nama_lengkap);
+    expect(officerInput).toHaveAttribute('readonly');
+
     fireEvent.click(screen.getByRole('button', { name: /Simpan Jurnal Patroli/i }));
 
-    expect(
-      screen.getByText('Nama petugas atau regu ronda wajib diisi.')
-    ).toBeInTheDocument();
     expect(
       screen.getByText('Area atau pos patroli wajib diisi.')
     ).toBeInTheDocument();
     expect(screen.getByTestId('summary-total')).toHaveTextContent('3');
 
-    fireEvent.change(screen.getByLabelText(/Nama Petugas/i), {
-      target: { value: 'AB' }
-    });
     fireEvent.change(screen.getByLabelText(/Area \/ Pos/i), {
       target: { value: 'P1' }
     });
@@ -88,9 +140,6 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
     fireEvent.click(screen.getByRole('button', { name: /Simpan Jurnal Patroli/i }));
 
     expect(
-      screen.getByText('Nama petugas minimal 3 karakter.')
-    ).toBeInTheDocument();
-    expect(
       screen.getByText('Area atau pos patroli minimal 3 karakter.')
     ).toBeInTheDocument();
     expect(
@@ -100,15 +149,12 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
   });
 
   it('mengirim form valid -> muncul di urutan teratas, ringkasan diperbarui, dan filter bekerja', async () => {
-    render(<App />);
+    render(<App initialUser={ADMIN_USER} />);
 
     await waitFor(() => {
       expect(screen.getByTestId('patrol-list')).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByLabelText(/Nama Petugas/i), {
-      target: { value: 'Regu Bima / Pak Joko' }
-    });
     fireEvent.change(screen.getByLabelText(/Area \/ Pos/i), {
       target: { value: 'Pos Ronda Blok D' }
     });
@@ -130,7 +176,7 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
 
     const items = screen.getAllByRole('listitem');
     expect(items[0]).toHaveTextContent('Pos Ronda Blok D');
-    expect(items[0]).toHaveTextContent('Regu Bima / Pak Joko');
+    expect(items[0]).toHaveTextContent(ADMIN_USER.nama_lengkap);
 
     fireEvent.click(screen.getByTestId('filter-aman'));
     expect(screen.getByTestId('patrol-list').children).toHaveLength(1);
@@ -147,7 +193,7 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
   });
 
   it('menangani error penyimpanan saat submit tanpa menghilangkan input pengguna', async () => {
-    render(<App />);
+    render(<App initialUser={ADMIN_USER} />);
 
     await waitFor(() => {
       expect(screen.getByTestId('patrol-list')).toBeInTheDocument();
@@ -157,9 +203,8 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
       throw new PatrolStorageError('WRITE_ERROR', 'Storage penuh');
     });
 
-    const officerInput = screen.getByLabelText(/Nama Petugas/i);
-    fireEvent.change(officerInput, { target: { value: 'Pak Tono' } });
-    fireEvent.change(screen.getByLabelText(/Area \/ Pos/i), {
+    const areaInput = screen.getByLabelText(/Area \/ Pos/i);
+    fireEvent.change(areaInput, {
       target: { value: 'Gerbang Barat' }
     });
 
@@ -169,11 +214,11 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
       expect(screen.getByTestId('form-error')).toBeInTheDocument();
     });
 
-    expect(officerInput).toHaveValue('Pak Tono');
+    expect(areaInput).toHaveValue('Gerbang Barat');
   });
 
   it('mewajibkan konfirmasi sebelum mengosongkan daftar dan menyusun ringkasan asisten dengan aman', async () => {
-    render(<App />);
+    render(<App initialUser={ADMIN_USER} />);
 
     await waitFor(() => {
       expect(screen.getByTestId('patrol-list')).toBeInTheDocument();
@@ -202,11 +247,48 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
     });
   });
 
+  it('membatasi hak akses role Anggota dan Ketua RT dengan benar', async () => {
+    const { unmount } = render(<App initialUser={ANGGOTA_USER} />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('patrol-list')).toBeInTheDocument();
+    });
+
+    // Anggota tidak melihat tab Kelola Akun, Asisten, maupun tombol Kosongkan Daftar
+    expect(screen.queryByTestId('tab-accounts')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('patrol-assistant')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('request-clear-btn')).not.toBeInTheDocument();
+    // Anggota hanya melihat laporan miliknya / regunya (Regu Melati -> seed-1)
+    expect(screen.getByTestId('patrol-list').children).toHaveLength(1);
+    expect(screen.getByTestId('edit-btn-seed-1')).toBeInTheDocument();
+    expect(screen.queryByTestId('verify-btn-seed-1')).not.toBeInTheDocument();
+
+    unmount();
+
+    // Ketua RT dapat verifikasi Perlu Perhatian/Insiden dan hanya mengelola akun anggota
+    render(<App initialUser={KETUA_RT_USER} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('patrol-list')).toBeInTheDocument();
+    });
+    expect(screen.queryByTestId('request-clear-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('verify-btn-seed-1')).not.toBeInTheDocument();
+    expect(screen.getByTestId('verify-btn-seed-2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('verify-btn-seed-2'));
+    fireEvent.click(screen.getByTestId('save-verify-seed-2'));
+    expect(screen.getByTestId('verified-badge-seed-2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('tab-accounts'));
+    expect(screen.getByTestId('account-manager')).toBeInTheDocument();
+    expect(screen.queryByTestId('account-toggle-admin')).not.toBeInTheDocument();
+    expect(screen.getByTestId('account-toggle-anggota')).toBeInTheDocument();
+  });
+
   it('menampilkan hero section 3D, badge kondisi terkini, dan aksi cepat ke form serta jurnal', async () => {
     const scrollIntoViewMock = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoViewMock;
 
-    render(<App />);
+    render(<App initialUser={ADMIN_USER} />);
 
     await waitFor(() => {
       expect(screen.getByTestId('patrol-list')).toBeInTheDocument();
@@ -234,11 +316,15 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
     expect(heroBadge).toHaveTextContent('Aman');
 
     fireEvent.click(screen.getByTestId('hero-cta-form'));
-    expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText(/Waktu Patroli/i)).toHaveFocus();
+    await waitFor(() => {
+      expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByLabelText(/Waktu Patroli/i)).toHaveFocus();
+    });
 
     fireEvent.click(screen.getByTestId('hero-cta-journal'));
-    expect(scrollIntoViewMock).toHaveBeenCalledTimes(2);
+    await waitFor(() => {
+      expect(scrollIntoViewMock).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('mengganti visual 3D HeroSection untuk kondisi pantauan dan insiden serta memakai fallback aman', async () => {
@@ -256,7 +342,10 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
     ];
 
     const { unmount } = render(
-      <App loadEntries={() => Promise.resolve(monitoringEntries)} />
+      <App
+        initialUser={ADMIN_USER}
+        loadEntries={() => Promise.resolve(monitoringEntries)}
+      />
     );
 
     await waitFor(() => {
@@ -272,9 +361,6 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
     );
 
     // Tambah laporan Insiden baru -> visual hero langsung berubah ke aset Insiden
-    fireEvent.change(screen.getByLabelText(/Nama Petugas/i), {
-      target: { value: 'Regu Siaga' }
-    });
     fireEvent.change(screen.getByLabelText(/Area \/ Pos/i), {
       target: { value: 'Gerbang Selatan' }
     });
@@ -298,7 +384,7 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
     unmount();
 
     // Saat belum ada data -> fallback aman ke gambar default
-    render(<App loadEntries={() => Promise.resolve([])} />);
+    render(<App initialUser={ADMIN_USER} loadEntries={() => Promise.resolve([])} />);
     await waitFor(() => {
       expect(screen.getByTestId('empty-state-all')).toBeInTheDocument();
     });
@@ -331,7 +417,12 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
       }
     ];
 
-    render(<App loadEntries={() => Promise.resolve(incidentEntries)} />);
+    render(
+      <App
+        initialUser={ADMIN_USER}
+        loadEntries={() => Promise.resolve(incidentEntries)}
+      />
+    );
 
     await waitFor(() => {
       expect(screen.getByTestId('hero-3d-frame')).toHaveAttribute(
@@ -361,7 +452,6 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
       toJSON: () => ({})
     });
 
-    // Gerakan pointer touch tidak mengaktifkan sorot senter desktop
     const touchMove = new MouseEvent('pointermove', {
       bubbles: true,
       clientX: 320,
@@ -371,7 +461,6 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
     fireEvent(canvas, touchMove);
     expect(canvas.style.getPropertyValue('--beam-opacity')).toBe('0');
 
-    // Gerakan mouse di dalam bingkai mengaktifkan sorot dan menggeser kepala
     const mouseMove = new MouseEvent('pointermove', {
       bubbles: true,
       clientX: 340,
@@ -384,14 +473,12 @@ describe('App — Skenario Utama MVP Patroli Siskamling', () => {
     expect(canvas.style.getPropertyValue('--pointer-y')).toBe('40.00%');
     expect(canvas.style.getPropertyValue('--head-rotate')).not.toBe('0deg');
 
-    // Keluar dari bingkai mereset sorot dan posisi kepala ke normal
     fireEvent.pointerLeave(canvas);
     expect(canvas.style.getPropertyValue('--beam-opacity')).toBe('0');
     expect(canvas.style.getPropertyValue('--head-rotate')).toBe('0deg');
     expect(canvas.style.getPropertyValue('--head-shift-x')).toBe('0px');
     expect(canvas.style.getPropertyValue('--head-shift-y')).toBe('0px');
 
-    // Pastikan nilai efek pointer ter-clamp aman di batas bingkai & sudut maksimal ±5deg
     const clampedHigh = computePointerEffects(
       1.8,
       1.5,

@@ -1,7 +1,20 @@
-import type { PatrolEntry, StatusFilterValue } from '../types/patrol';
-import { formatPatrolDateTime, STATUS_MAP } from '../utils/patrol';
+import { useState } from 'react';
+import type { PublicUser } from '../types/auth';
+import type { PatrolEntry, PatrolStatus, StatusFilterValue } from '../types/patrol';
+import {
+  formatPatrolDateTime,
+  sanitizePlainText,
+  STATUS_MAP,
+  STATUS_OPTIONS
+} from '../utils/patrol';
+import {
+  canDeletePatrol,
+  canEditPatrol,
+  canVerifyPatrol
+} from '../utils/rbac';
 
 interface PatrolListProps {
+  currentUser: PublicUser;
   entries: readonly PatrolEntry[];
   totalEntries: number;
   activeFilter: StatusFilterValue;
@@ -10,6 +23,13 @@ interface PatrolListProps {
   onRetryLoad: () => void;
   onResetSeed: () => void;
   onResetFilter: () => void;
+  onEditEntry: (entry: PatrolEntry) => void;
+  onDeleteEntry: (entryId: string) => void;
+  onVerifyEntry: (
+    entryId: string,
+    status: PatrolStatus,
+    followUpNote: string
+  ) => void;
 }
 
 const FILTER_LABELS: Record<StatusFilterValue, string> = {
@@ -20,6 +40,7 @@ const FILTER_LABELS: Record<StatusFilterValue, string> = {
 };
 
 export function PatrolList({
+  currentUser,
   entries,
   totalEntries,
   activeFilter,
@@ -27,8 +48,16 @@ export function PatrolList({
   loadError,
   onRetryLoad,
   onResetSeed,
-  onResetFilter
+  onResetFilter,
+  onEditEntry,
+  onDeleteEntry,
+  onVerifyEntry
 }: PatrolListProps) {
+  const [verifyingId, setVerifyingId] = useState<string | null>(null);
+  const [verifyStatus, setVerifyStatus] = useState<PatrolStatus>('aman');
+  const [followUpNote, setFollowUpNote] = useState<string>('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+
   if (isLoading) {
     return (
       <div className="loading-state" role="status" data-testid="loading-state">
@@ -48,9 +77,11 @@ export function PatrolList({
           <button type="button" className="btn-secondary" onClick={onRetryLoad}>
             Coba Lagi
           </button>
-          <button type="button" className="btn-secondary" onClick={onResetSeed}>
-            Pulihkan Data Contoh
-          </button>
+          {currentUser.role === 'admin' && (
+            <button type="button" className="btn-secondary" onClick={onResetSeed}>
+              Pulihkan Data Contoh
+            </button>
+          )}
         </div>
       </div>
     );
@@ -61,11 +92,15 @@ export function PatrolList({
       <div className="empty-state" data-testid="empty-state-all">
         <p className="empty-state__title">Belum ada jurnal patroli</p>
         <p className="empty-state__desc">
-          Silakan isi Form Jurnal Patroli untuk mencatat laporan ronda pertama.
+          {currentUser.role === 'anggota'
+            ? 'Belum ada laporan untuk akun atau regu Anda. Silakan isi Form Jurnal Patroli.'
+            : 'Silakan isi Form Jurnal Patroli untuk mencatat laporan ronda pertama.'}
         </p>
-        <button type="button" className="btn-secondary" onClick={onResetSeed}>
-          Muat Data Contoh
-        </button>
+        {currentUser.role === 'admin' && (
+          <button type="button" className="btn-secondary" onClick={onResetSeed}>
+            Muat Data Contoh
+          </button>
+        )}
       </div>
     );
   }
@@ -86,10 +121,27 @@ export function PatrolList({
     );
   }
 
+  const handleOpenVerify = (entry: PatrolEntry) => {
+    setVerifyingId(entry.id);
+    setVerifyStatus(entry.status);
+    setFollowUpNote(entry.followUpNote ?? '');
+    setConfirmDeleteId(null);
+  };
+
+  const handleSaveVerify = (entryId: string) => {
+    onVerifyEntry(entryId, verifyStatus, sanitizePlainText(followUpNote));
+    setVerifyingId(null);
+    setFollowUpNote('');
+  };
+
   return (
     <ul className="patrol-list" data-testid="patrol-list">
       {entries.map((entry) => {
         const meta = STATUS_MAP[entry.status];
+        const allowEdit = canEditPatrol(currentUser, entry);
+        const allowDelete = canDeletePatrol(currentUser, entry);
+        const allowVerify = canVerifyPatrol(currentUser, entry);
+
         return (
           <li key={entry.id} className="patrol-item" data-status={entry.status}>
             <div className="patrol-item__top">
@@ -97,6 +149,18 @@ export function PatrolList({
                 <span className={`status-badge status-badge--${meta.tone}`}>
                   {meta.label}
                 </span>
+                {entry.verified ? (
+                  <span
+                    className="verify-badge verify-badge--done"
+                    data-testid={`verified-badge-${entry.id}`}
+                  >
+                    Terverifikasi
+                  </span>
+                ) : (
+                  <span className="verify-badge verify-badge--pending">
+                    Belum Diverifikasi
+                  </span>
+                )}
                 <h3 className="patrol-item__area">{entry.area}</h3>
               </div>
               <time className="patrol-item__time" dateTime={entry.patrolAt}>
@@ -106,6 +170,7 @@ export function PatrolList({
 
             <p className="patrol-item__officer">
               Petugas / Regu: <strong>{entry.officerName}</strong>
+              {entry.authorRegu ? ` (${entry.authorRegu})` : ''}
             </p>
 
             <p className="patrol-item__notes">
@@ -117,6 +182,134 @@ export function PatrolList({
                 </span>
               )}
             </p>
+
+            {entry.verified && (
+              <p className="patrol-item__verified-meta">
+                Diverifikasi oleh <strong>{entry.verifiedBy ?? 'Pengurus'}</strong>
+                {entry.verifiedAt
+                  ? ` pada ${formatPatrolDateTime(entry.verifiedAt)}`
+                  : ''}
+                {entry.followUpNote ? ` — Tindak lanjut: ${entry.followUpNote}` : ''}
+              </p>
+            )}
+
+            {(allowEdit || allowDelete || allowVerify) && (
+              <div className="patrol-item__actions">
+                {allowVerify && (
+                  <button
+                    type="button"
+                    className="btn-verify-sm"
+                    onClick={() => handleOpenVerify(entry)}
+                    data-testid={`verify-btn-${entry.id}`}
+                  >
+                    {entry.verified ? 'Perbarui Verifikasi' : 'Verifikasi / Tindak Lanjut'}
+                  </button>
+                )}
+                {allowEdit && (
+                  <button
+                    type="button"
+                    className="btn-secondary btn-xs"
+                    onClick={() => onEditEntry(entry)}
+                    data-testid={`edit-btn-${entry.id}`}
+                  >
+                    Edit
+                  </button>
+                )}
+                {allowDelete && confirmDeleteId !== entry.id && (
+                  <button
+                    type="button"
+                    className="btn-ghost-danger btn-xs"
+                    onClick={() => setConfirmDeleteId(entry.id)}
+                    data-testid={`delete-btn-${entry.id}`}
+                  >
+                    Hapus
+                  </button>
+                )}
+              </div>
+            )}
+
+            {confirmDeleteId === entry.id && (
+              <div className="inline-confirm-bar">
+                <span>Hapus laporan ini?</span>
+                <div className="confirm-bar__actions">
+                  <button
+                    type="button"
+                    className="btn-danger-sm btn-xs"
+                    onClick={() => {
+                      onDeleteEntry(entry.id);
+                      setConfirmDeleteId(null);
+                    }}
+                    data-testid={`confirm-delete-${entry.id}`}
+                  >
+                    Ya, Hapus
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-xs"
+                    onClick={() => setConfirmDeleteId(null)}
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {verifyingId === entry.id && (
+              <div
+                className="verify-panel"
+                data-testid={`verify-panel-${entry.id}`}
+              >
+                <div className="verify-panel__row">
+                  <label htmlFor={`verify-status-${entry.id}`} className="form-label">
+                    Status Setelah Tindak Lanjut
+                  </label>
+                  <select
+                    id={`verify-status-${entry.id}`}
+                    className="form-input"
+                    value={verifyStatus}
+                    onChange={(e) => setVerifyStatus(e.target.value as PatrolStatus)}
+                    disabled={currentUser.role !== 'admin' && entry.status === 'aman'}
+                  >
+                    {STATUS_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="verify-panel__row">
+                  <label htmlFor={`verify-note-${entry.id}`} className="form-label">
+                    Catatan Tindak Lanjut (opsional)
+                  </label>
+                  <input
+                    id={`verify-note-${entry.id}`}
+                    type="text"
+                    maxLength={250}
+                    className="form-input"
+                    placeholder="Contoh: Lampu jalan sudah diperbaiki tim RT."
+                    value={followUpNote}
+                    onChange={(e) => setFollowUpNote(e.target.value)}
+                  />
+                </div>
+                <div className="confirm-bar__actions">
+                  <button
+                    type="button"
+                    className="btn-primary btn-xs"
+                    onClick={() => handleSaveVerify(entry.id)}
+                    data-testid={`save-verify-${entry.id}`}
+                  >
+                    Simpan Verifikasi
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-xs"
+                    onClick={() => setVerifyingId(null)}
+                  >
+                    Batal
+                  </button>
+                </div>
+              </div>
+            )}
           </li>
         );
       })}
